@@ -15,6 +15,7 @@ class TItem {
 }
 
 class Tmdb {
+  static final http.Client _client = http.Client();
   final String key;
   Tmdb(this.key);
 
@@ -27,7 +28,7 @@ class Tmdb {
       ...q,
       if (!bearer) 'api_key': key,
     });
-    final r = await http
+    final r = await _client
         .get(uri, headers: bearer ? {'Authorization': 'Bearer $key'} : {})
         .timeout(const Duration(seconds: 15));
     if (r.statusCode == 401) throw Exception('API anahtarı geçersiz');

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
@@ -71,24 +73,60 @@ class Category {
 }
 
 class Xtream {
+  static final _cl = http.Client();
+  static final Map<String, dynamic> _mem = {};
+  static final Map<String, Future<dynamic>> _inf = {};
+  static final Set<String> _rev = {};
+  static const _ca = {'get_live_categories', 'get_vod_categories', 'get_series_categories', 'get_live_streams', 'get_vod_streams', 'get_series'};
+  static Directory get _cd {
+    final fl = Directory('${Directory.systemTemp.parent.path}/files');
+    return Directory('${fl.existsSync() ? fl.path : Directory.systemTemp.path}/emretv_api_cache');
+  }
+  static Future<void> clearCache() async {
+    _mem.clear(); _inf.clear();
+    try { final d = _cd; if (await d.exists()) await d.delete(recursive: true); } catch (_) {}
+  }
   final String server, user, pass;
   Xtream(String server, this.user, this.pass) : server = clean(server);
-
   static String clean(String s) {
     s = s.trim();
     if (!s.startsWith('http')) s = 'http://$s';
-    final u = Uri.parse(s);
-    return u.origin;
+    return Uri.parse(s).origin;
   }
-
-  Future<dynamic> _get([Map<String, String> q = const {}]) async {
-    final uri = Uri.parse('$server/player_api.php').replace(
-        queryParameters: {'username': user, 'password': pass, ...q});
-    final r = await http.get(uri).timeout(const Duration(seconds: 60));
+  Future<dynamic> _net(Uri u, String? k) async {
+    final r = await _cl.get(u).timeout(const Duration(seconds: 60));
     if (r.statusCode != 200) throw Exception('Sunucu hatası ${r.statusCode}');
     final b = r.bodyBytes;
-    if (b.length > 120000) return compute(_decodeJson, b);
-    return _decodeJson(b);
+    final d = b.length > 120000 ? await compute(_decodeJson, b) : _decodeJson(b);
+    if (k != null && d is List && d.isNotEmpty) {
+      _mem[k] = d;
+      try { final dir = _cd; await dir.create(recursive: true); await File('${dir.path}/$k.json').writeAsBytes(b, flush: false); } catch (_) {}
+    }
+    return d;
+  }
+  Future<dynamic> _get([Map<String, String> q = const {}]) async {
+    final a = q['action'];
+    final k = (a != null && _ca.contains(a)) ? '${server.hashCode}_${user.hashCode}_${a}_${q['category_id'] ?? 'all'}' : null;
+    if (k != null && _mem.containsKey(k)) return _mem[k];
+    final u = Uri.parse('$server/player_api.php').replace(queryParameters: {'username': user, 'password': pass, ...q});
+    if (k != null) {
+      try {
+        final f = File('${_cd.path}/$k.json');
+        if (await f.exists()) {
+          final b = await f.readAsBytes();
+          if (b.isNotEmpty) {
+            final d = b.length > 120000 ? await compute(_decodeJson, b) : _decodeJson(b);
+            if (d is List && d.isNotEmpty) {
+              _mem[k] = d;
+              if (_rev.add(k)) unawaited(_net(u, k).catchError((_) => null).whenComplete(() => _rev.remove(k)));
+              return d;
+            }
+          }
+        }
+      } catch (_) {}
+      return _inf[k] ??= _net(u, k).whenComplete(() => _inf.remove(k));
+    }
+    return _net(u, null);
   }
 
   Future<void> login() async {

@@ -205,6 +205,7 @@ class TvData {
 
   /// Guncelle: tum listeleri sunucudan yeniden cek
   void reload() {
+    Xtream.clearCache();
     _top = _nm = _ns = null;
     _live = null;
     _cache.clear();
@@ -860,7 +861,7 @@ class _TvHeroState extends State<TvHero> {
                                     color: Colors.white70,
                                     fontSize: _s(context, 15)))),
                         SizedBox(height: _s(context, 16)),
-                        Row(children: [
+                        Focus(canRequestFocus: false, skipTraversal: true, onFocusChange: (v) => _focused = v, child: Row(children: [
                           _button('Şimdi izle', Icons.play_arrow_rounded, true,
                               () => _play(item)),
                           SizedBox(width: _s(context, 14)),
@@ -879,7 +880,7 @@ class _TvHeroState extends State<TvHero> {
                               child: _button('Daha fazla bilgi',
                                   Icons.info_outline_rounded, false,
                                   () => _detail(item))),
-                        ]),
+                        ])),
                       ])),
               Positioned(
                   left: 0,
@@ -963,13 +964,7 @@ class _TvHomePageState extends State<TvHomePage> {
                           .toList(),
                       d.x,
                       onReload: _reload),
-                if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
-                  TvWideRow(
-                      'İzlemeye devam et',
-                      Store.recent()
-                          .where((i) => i.kind != Kind.live)
-                          .toList(),
-                      d.x),
+                ValueListenableBuilder<int>(valueListenable: Refresh.tick, builder: (_, __, ___) { final rec = Store.recent().where((i) => i.kind != Kind.live).toList(); return rec.isEmpty ? const SizedBox.shrink() : TvWideRow('İzlemeye devam et', rec, d.x); }),
                 if (top.isNotEmpty)
                   TvRow('En Beğenilenler', top, d.x,
                       onAll: () => _tvAll(c, d, Kind.movie, 1)),
@@ -1436,6 +1431,7 @@ class _TvHomeState extends State<TvHome> {
   void dispose() {
     Refresh.tick.removeListener(_rf);
     _tabT?.cancel();
+    _open.dispose();
     super.dispose();
   }
   static const _icons = [
@@ -1465,7 +1461,7 @@ class _TvHomeState extends State<TvHome> {
   Widget _pages() {
     TvLive.active.value = tab == 2;
     if (!_keep.contains(tab)) return _page();
-    _kept[tab] = _pageAt(tab);
+    _kept.putIfAbsent(tab, () => _pageAt(tab));
     return Stack(children: [
       for (final e in _kept.entries)
         Offstage(

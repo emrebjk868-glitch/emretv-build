@@ -1146,10 +1146,12 @@ class _PlayerState extends State<PlayerScreen> {
             Positioned.fill(
               child: player is! Player
                   ? ExoView(
-                      key: ValueKey(fit),
+                      key: ValueKey('$fit-${SubStyle.cfg(UiX.tv).padding}'),
                       player: player,
                       fit: fits[fit],
-                      subStyle: SubStyle.cfg(UiX.tv).style)
+                      zoom: fit == 3 ? 1.15 : fit == 4 ? 1.33 : 1.0,
+                      subStyle: SubStyle.cfg(UiX.tv).style,
+                      subPadding: SubStyle.cfg(UiX.tv).padding)
                   : Video(
                 key: ValueKey(fit),
                 controller: controller,
