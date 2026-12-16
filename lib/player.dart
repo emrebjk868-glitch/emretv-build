@@ -1,3 +1,4 @@
+import 'dart:math' as nm;
 import 'dart:async';
 import 'btns.dart';
 import 'dart:convert';
@@ -43,6 +44,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   List<Item> _q = const [];
   bool _noNext = false;
+  final _pillKey = GlobalKey();
 
   // Bolum listesini kaydet; liste gelmediyse kayittan bul
   void _loadQ() {
@@ -257,34 +259,9 @@ class _PlayerState extends State<PlayerScreen> {
 
   Widget _nextPill() => GestureDetector(
       onTap: goNext,
-      child: Container(
-          width: 270,
-          height: 50,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-              color: const Color(0xE0140609),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: const Color(0xFFFF5A4D), width: 2)),
-          child: Stack(fit: StackFit.expand, children: [
-            TweenAnimationBuilder<double>(
-                tween: Tween(end: (11 - (nextIn ?? 10)) / 10),
-                duration: const Duration(seconds: 1),
-                builder: (c, v, _) => FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: v.clamp(0.0, 1.0),
-                    child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Color(0xFFFF5A4D), Color(0xFFC40012)]))))),
-            const Center(
-                child: Text('▶  Sonraki bölüm',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700))),
-          ])));
+      child: _NextPill(
+          key: _pillKey,
+          paused: () => !player.state.playing && !player.state.completed));
 
   void _resetHudTimer() {
     _hudHideTimer?.cancel();
@@ -1655,4 +1632,88 @@ Future<String> _tvShaderPath() async {
   final f = File(p);
   if (!await f.exists()) await f.writeAsString(_tvSharpGlsl);
   return p;
+}
+
+// Sonraki bolum hapi: bordo ic, beyaz isikli cerceve, su gibi dolma
+class _NextPill extends StatefulWidget {
+  final bool Function() paused;
+  const _NextPill({super.key, required this.paused});
+  @override
+  State<_NextPill> createState() => _NextPillState();
+}
+
+class _NextPillState extends State<_NextPill>
+    with SingleTickerProviderStateMixin {
+  final _v = ValueNotifier<Offset>(Offset.zero); // dx: doluluk, dy: dalga
+  Duration _last = Duration.zero;
+  late final _t = createTicker((now) {
+    final dt = (now - _last).inMicroseconds / 1e6;
+    _last = now;
+    final f = widget.paused() ? _v.value.dx : _v.value.dx + dt / 10;
+    _v.value = Offset(f.clamp(0.0, 1.0).toDouble(), _v.value.dy + dt);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _t.start();
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    _v.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+      child: Container(
+          width: 270,
+          height: 50,
+          decoration: BoxDecoration(
+              color: const Color(0xFF5C0A16),
+              borderRadius: BorderRadius.circular(30),
+              boxShadow: const [
+                BoxShadow(color: Color(0xB3FFFFFF), blurRadius: 16, spreadRadius: 1)
+              ]),
+          foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: Colors.white, width: 2.5)),
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: CustomPaint(
+                  painter: _WaterPainter(_v),
+                  child: const Center(
+                      child: Text('▶  Sonraki bölüm',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700)))))));
+}
+
+class _WaterPainter extends CustomPainter {
+  final ValueNotifier<Offset> v;
+  _WaterPainter(this.v) : super(repaint: v);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = -12 + (size.width + 24) * v.value.dx;
+    void wave(double phase, double shift, Color color) {
+      final path = Path()..moveTo(0, 0);
+      for (double y = 0; y <= size.height; y += 2) {
+        path.lineTo(x + shift + 6 * nm.sin(y / 9 + v.value.dy * 5 + phase), y);
+      }
+      path
+        ..lineTo(0, size.height)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+    }
+
+    wave(2.4, 6, const Color(0x80D9304A));
+    wave(0, 0, const Color(0xFFB5142E));
+  }
+
+  @override
+  bool shouldRepaint(_WaterPainter old) => false;
 }
