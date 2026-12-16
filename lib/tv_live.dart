@@ -407,7 +407,7 @@ class _TvLiveState extends State<TvLive> {
       ]));
 }
 
-// Tam ekran canli yayin: Asagi/CH+ sonraki, Yukari/CH- onceki kanal
+// Tam ekran canli yayin: TiviMate OSD + OK kanal listesi + donma bekcisi
 class _TvFull extends StatefulWidget {
   final _TvLiveState o;
   const _TvFull(this.o);
@@ -416,8 +416,11 @@ class _TvFull extends StatefulWidget {
 }
 
 class _TvFullState extends State<_TvFull> {
-  Timer? hide;
-  bool show = true;
+  Timer? hide, _dog;
+  bool show = true, _drawer = false;
+  int _cursor = 0, _dogTries = 0, _st = 0;
+  Duration _lp = Duration.zero;
+  final ScrollController _dsc = ScrollController();
   String quality = '';
   StreamSubscription? hs;
   int _pic = tvPicGet();
@@ -429,26 +432,57 @@ class _TvFullState extends State<_TvFull> {
     _flash();
   }
 
+  void _startWatchdog() {
+    _dog?.cancel();
+    _lp = Duration.zero;
+    _st = 0;
+    _dog = Timer.periodic(const Duration(seconds: 4), (_) {
+      final cur = widget.o.playing;
+      if (!mounted || cur == null) return;
+      final s = widget.o.player.state;
+      if (!s.playing && !s.buffering) {
+        _st = 0;
+        return;
+      }
+      if (s.position == _lp && !s.buffering) {
+        _st++;
+      } else {
+        _st = 0;
+        _lp = s.position;
+        _dogTries = 0;
+      }
+      if (_st >= 2 && _dogTries < 3) {
+        _st = 0;
+        _dogTries++;
+        widget.o.player.open(Media(widget.o.widget.d.x.url(cur)));
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     hs = widget.o.player.stream.height.listen((h) {
       if (!mounted || h == null || h <= 0) return;
-      setState(() => quality = (widget.o.player.state.width ?? 0) > 0 ? '${widget.o.player.state.width}x$h' : '${h}p');
+      setState(() => quality = (widget.o.player.state.width ?? 0) > 0
+          ? '${widget.o.player.state.width}x$h'
+          : '${h}p');
     });
+    _startWatchdog();
     _flash();
   }
 
   @override
   void dispose() {
     hide?.cancel();
+    _dog?.cancel();
     hs?.cancel();
+    _dsc.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
-  // Kanal bilgisini 4 sn goster
   void _flash() {
     hide?.cancel();
     setState(() => show = true);
@@ -459,13 +493,123 @@ class _TvFullState extends State<_TvFull> {
 
   void _zap(int d) {
     quality = '';
+    _dogTries = 0;
+    _st = 0;
     widget.o.zap(d);
     _flash();
   }
 
+  void _syncCursor(double itemH) {
+    final l = widget.o.list, k = widget.o.playing?.key;
+    final i = k == null ? 0 : l.indexWhere((e) => e.key == k);
+    _cursor = i < 0 ? 0 : i;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_dsc.hasClients && l.isNotEmpty) {
+        _dsc.jumpTo((_cursor * itemH - itemH * 3)
+            .clamp(0.0, _dsc.position.maxScrollExtent));
+      }
+    });
+  }
+
+  void _moveCursor(int d, double itemH) {
+    final l = widget.o.list;
+    if (l.isEmpty) return;
+    setState(() => _cursor = (_cursor + d + l.length) % l.length);
+    if (_dsc.hasClients) {
+      _dsc.animateTo(
+          (_cursor * itemH - itemH * 3)
+              .clamp(0.0, _dsc.position.maxScrollExtent),
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut);
+    }
+  }
+
+  String _qTier(String q) {
+    final h =
+        int.tryParse(RegExp(r'(\d+)p?$').firstMatch(q.trim())?.group(1) ?? '') ??
+            0;
+    return h >= 2000
+        ? '4K UHD'
+        : h >= 1000
+            ? '1080p FHD'
+            : h >= 700
+                ? '720p HD'
+                : h > 0
+                    ? 'SD'
+                    : '';
+  }
+
+  Widget _badge(BuildContext c, String txt,
+          {Color bg = const Color(0x1FFFFFFF),
+          Color bd = const Color(0x33FFFFFF),
+          Color fg = Colors.white,
+          IconData? ic}) =>
+      Container(
+        padding:
+            EdgeInsets.symmetric(horizontal: _s(c, 10), vertical: _s(c, 4)),
+        decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(_s(c, 8)),
+            border: Border.all(color: bd)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (ic != null) ...[
+            Icon(ic, size: _s(c, 14), color: fg),
+            SizedBox(width: _s(c, 5))
+          ],
+          Text(txt,
+              style: TextStyle(
+                  color: fg,
+                  fontSize: _s(c, 13),
+                  fontWeight: FontWeight.w700)),
+        ]),
+      );
+
   KeyEventResult _key(FocusNode n, KeyEvent e) {
+    final k = e.logicalKey,
+        ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter;
+    if (_drawer) {
+      if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+        return KeyEventResult.handled;
+      }
+      final h = _s(context, 56);
+      if (k == LogicalKeyboardKey.arrowDown ||
+          k == LogicalKeyboardKey.channelUp ||
+          k == LogicalKeyboardKey.pageDown) {
+        _moveCursor(1, h);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowUp ||
+          k == LogicalKeyboardKey.channelDown ||
+          k == LogicalKeyboardKey.pageUp) {
+        _moveCursor(-1, h);
+        return KeyEventResult.handled;
+      }
+      if (e is KeyDownEvent && ok) {
+        final l = widget.o.list;
+        if (_cursor >= 0 && _cursor < l.length) {
+          final p = l[_cursor];
+          quality = '';
+          _dogTries = 0;
+          _st = 0;
+          widget.o.pt?.cancel();
+          widget.o._play(p);
+          Store.setLastLive(p);
+          widget.o.sel = p;
+        }
+        setState(() => _drawer = false);
+        _flash();
+        return KeyEventResult.handled;
+      }
+      if (e is KeyDownEvent &&
+          (k == LogicalKeyboardKey.arrowLeft ||
+              k == LogicalKeyboardKey.escape ||
+              k == LogicalKeyboardKey.goBack)) {
+        setState(() => _drawer = false);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.handled;
+    }
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
-    final k = e.logicalKey;
     if (k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.channelUp ||
         k == LogicalKeyboardKey.pageDown) {
@@ -486,12 +630,22 @@ class _TvFullState extends State<_TvFull> {
       _cyc(-1);
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter) {
+    if (k == LogicalKeyboardKey.info || k == LogicalKeyboardKey.guide) {
       _flash();
+      return KeyEventResult.handled;
+    }
+    if (ok) {
+      if (widget.o.list.isNotEmpty) {
+        setState(() => _drawer = true);
+        _syncCursor(_s(context, 56));
+      } else {
+        _flash();
+      }
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaPlayPause) {
       widget.o.player.playOrPause();
+      _flash();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -499,7 +653,9 @@ class _TvFullState extends State<_TvFull> {
 
   @override
   Widget build(BuildContext context) {
-    final it = widget.o.playing;
+    final it = widget.o.playing, l = widget.o.list, itemH = _s(context, 56);
+    final chIdx = it == null ? -1 : l.indexWhere((e) => e.key == it.key);
+    final qRaw = quality.trim(), qTier = _qTier(qRaw), osd = show && !_drawer;
     return Scaffold(
         backgroundColor: Colors.black,
         body: Focus(
@@ -513,39 +669,316 @@ class _TvFullState extends State<_TvFull> {
                           controller: widget.o.controller,
                           controls: NoVideoControls,
                           fit: BoxFit.contain)),
+              Positioned.fill(
+                  child: IgnorePointer(
+                      child: StreamBuilder<bool>(
+                          stream: widget.o.player.stream.buffering,
+                          initialData: widget.o.player.state.buffering,
+                          builder: (_, bs) => (bs.data == true)
+                              ? const Center(
+                                  child:
+                                      CircularProgressIndicator(color: _red))
+                              : const SizedBox.shrink()))),
               Positioned(
-                  left: _s(context, 32),
-                  top: _s(context, 28),
-                  child: AnimatedOpacity(
-                      opacity: show ? 1 : 0,
-                      duration: const Duration(milliseconds: 250),
-                      child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: _s(context, 16),
-                              vertical: _s(context, 8)),
-                          decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(10)),
-                          child: Text(
-                              quality.isEmpty
-                                  ? (it?.name ?? '')
-                                  : '${it?.name ?? ''}   •   $quality',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: _s(context, 22),
-                                  fontWeight: FontWeight.w700))))),
-              Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: _s(context, 24),
-                  child: AnimatedOpacity(
-                      opacity: show ? 1 : 0,
-                      duration: const Duration(milliseconds: 250),
-                      child: Text('◀▶ görüntü: ${tvPicNames[_pic]}   •   ▲▼ kanal değiştir   •   Geri: listeye dön',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: _s(context, 16))))),
+                  left: _s(context, 36),
+                  right: _s(context, 36),
+                  bottom: _s(context, 28),
+                  child: IgnorePointer(
+                      child: AnimatedSlide(
+                          offset: osd ? Offset.zero : const Offset(0, 0.14),
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedOpacity(
+                              opacity: osd ? 1 : 0,
+                              duration: const Duration(milliseconds: 220),
+                              child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: _s(context, 20),
+                                      vertical: _s(context, 16)),
+                                  decoration: BoxDecoration(
+                                      gradient: const LinearGradient(colors: [
+                                        Color(0xD90A0E17),
+                                        Color(0xE8121826)
+                                      ]),
+                                      borderRadius: BorderRadius.circular(
+                                          _s(context, 18)),
+                                      border: Border.all(
+                                          color: const Color(0x3DFFFFFF),
+                                          width: 1.2)),
+                                  child: Row(children: [
+                                    Container(
+                                        width: _s(context, 4),
+                                        height: _s(context, 62),
+                                        color: _red),
+                                    SizedBox(width: _s(context, 14)),
+                                    Container(
+                                        width: _s(context, 74),
+                                        height: _s(context, 74),
+                                        padding:
+                                            EdgeInsets.all(_s(context, 8)),
+                                        decoration: BoxDecoration(
+                                            color: const Color(0x24FFFFFF),
+                                            borderRadius:
+                                                BorderRadius.circular(
+                                                    _s(context, 14))),
+                                        child: (it != null &&
+                                                it.icon.isNotEmpty)
+                                            ? Image.network(it.icon,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Icon(Icons.live_tv_rounded,
+                                                        color: Colors.white70,
+                                                        size: _s(context, 34)))
+                                            : Icon(Icons.live_tv_rounded,
+                                                color: Colors.white70,
+                                                size: _s(context, 34))),
+                                    SizedBox(width: _s(context, 18)),
+                                    Expanded(
+                                        child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Text(
+                                              chIdx >= 0
+                                                  ? '${chIdx + 1}. ${it?.name ?? ''}'
+                                                  : (it?.name ?? ''),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: _s(context, 24),
+                                                  fontWeight: FontWeight.w800)),
+                                          SizedBox(height: _s(context, 10)),
+                                          Wrap(
+                                              spacing: _s(context, 8),
+                                              runSpacing: _s(context, 6),
+                                              children: [
+                                                StreamBuilder<bool>(
+                                                    stream: widget.o.player
+                                                        .stream.buffering,
+                                                    initialData: widget
+                                                        .o
+                                                        .player
+                                                        .state
+                                                        .buffering,
+                                                    builder: (_, bs) {
+                                                      final b = bs.data == true;
+                                                      return _badge(
+                                                          context,
+                                                          b
+                                                              ? 'YÜKLENİYOR'
+                                                              : 'CANLI',
+                                                          bg: b
+                                                              ? const Color(
+                                                                  0x33F59E0B)
+                                                              : const Color(
+                                                                  0x33EF4444),
+                                                          bd: b
+                                                              ? const Color(
+                                                                  0x80F59E0B)
+                                                              : const Color(
+                                                                  0x80EF4444),
+                                                          fg: b
+                                                              ? const Color(
+                                                                  0xFFFDE68A)
+                                                              : const Color(
+                                                                  0xFFFECACA),
+                                                          ic: Icons
+                                                              .fiber_manual_record_rounded);
+                                                    }),
+                                                _badge(
+                                                    context,
+                                                    widget.o.cat?.name ??
+                                                        'Canlı TV',
+                                                    ic: Icons.tv_rounded),
+                                                if (qTier.isNotEmpty)
+                                                  _badge(context, qTier,
+                                                      bg: const Color(
+                                                          0x2E38BDF8),
+                                                      bd: const Color(
+                                                          0x8038BDF8),
+                                                      fg: const Color(
+                                                          0xFFBAE6FD),
+                                                      ic: Icons.hd_rounded),
+                                                if (qRaw.isNotEmpty)
+                                                  _badge(context, qRaw),
+                                                _badge(
+                                                    context, tvPicNames[_pic],
+                                                    ic: Icons
+                                                        .aspect_ratio_rounded),
+                                              ]),
+                                        ])),
+                                    SizedBox(width: _s(context, 16)),
+                                    Container(
+                                        width: 1,
+                                        height: _s(context, 58),
+                                        color: const Color(0x2EFFFFFF)),
+                                    SizedBox(width: _s(context, 18)),
+                                    _TiviClock(scale: _s(context, 1)),
+                                  ])))))),
+              if (_drawer)
+                Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: _s(context, 380),
+                    child: Container(
+                        decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                                colors: [Color(0xF00B0507), Color(0xCC14080C)]),
+                            border: Border(
+                                right: BorderSide(
+                                    color: Color(0x66E53935), width: 1.5))),
+                        padding: EdgeInsets.fromLTRB(
+                            _s(context, 20),
+                            _s(context, 24),
+                            _s(context, 16),
+                            _s(context, 20)),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(widget.o.cat?.name ?? 'Kanallar',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: _s(context, 22),
+                                      fontWeight: FontWeight.w800)),
+                              SizedBox(height: _s(context, 12)),
+                              Expanded(
+                                  child: ListView.builder(
+                                      controller: _dsc,
+                                      itemExtent: itemH,
+                                      itemCount: l.length,
+                                      itemBuilder: (c, i) {
+                                        final ch = l[i],
+                                            cur = i == _cursor,
+                                            on = ch.key == it?.key;
+                                        return Container(
+                                            margin: const EdgeInsets.only(
+                                                bottom: 6),
+                                            padding: EdgeInsets.symmetric(
+                                                horizontal: _s(c, 12)),
+                                            decoration: BoxDecoration(
+                                                color: cur
+                                                    ? _red
+                                                    : on
+                                                        ? const Color(
+                                                            0x33E53935)
+                                                        : const Color(
+                                                            0x14FFFFFF),
+                                                borderRadius:
+                                                    BorderRadius.circular(10)),
+                                            child: Row(children: [
+                                              SizedBox(
+                                                  width: _s(c, 34),
+                                                  height: _s(c, 34),
+                                                  child: ch.icon.isEmpty
+                                                      ? Icon(
+                                                          Icons
+                                                              .live_tv_rounded,
+                                                          color:
+                                                              Colors.white70,
+                                                          size: _s(
+                                                              context, 20))
+                                                      : Image.network(ch.icon,
+                                                          fit: BoxFit.contain,
+                                                          errorBuilder: (_,
+                                                                  __,
+                                                                  ___) =>
+                                                              Icon(
+                                                                  Icons
+                                                                      .live_tv_rounded,
+                                                                  color: Colors
+                                                                      .white70,
+                                                                  size: _s(
+                                                                      context,
+                                                                      20)))),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                  child: Text(ch.name,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: _s(c, 16),
+                                                          fontWeight: cur || on
+                                                              ? FontWeight.w700
+                                                              : FontWeight
+                                                                  .w400))),
+                                              if (on)
+                                                Icon(Icons.play_arrow_rounded,
+                                                    color: Colors.white,
+                                                    size: _s(c, 22)),
+                                            ]));
+                                      })),
+                            ]))),
             ])));
+  }
+}
+
+class _TiviClock extends StatefulWidget {
+  final double scale;
+  const _TiviClock({required this.scale});
+  @override
+  State<_TiviClock> createState() => _TiviClockState();
+}
+
+class _TiviClockState extends State<_TiviClock> {
+  static const _d = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  static const _m = [
+    'Oca',
+    'Şub',
+    'Mar',
+    'Nis',
+    'May',
+    'Haz',
+    'Tem',
+    'Ağu',
+    'Eyl',
+    'Eki',
+    'Kas',
+    'Ara'
+  ];
+  late DateTime _n = DateTime.now();
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _n = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.scale,
+        hh = _n.hour.toString().padLeft(2, '0'),
+        mm = _n.minute.toString().padLeft(2, '0');
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text('$hh:$mm',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 31 * s,
+                  height: 1.05,
+                  fontWeight: FontWeight.w800)),
+          SizedBox(height: 4 * s),
+          Text('${_n.day} ${_m[_n.month - 1]} ${_d[_n.weekday - 1]}',
+              style: TextStyle(
+                  color: const Color(0xB8CBD5E1),
+                  fontSize: 13.5 * s,
+                  fontWeight: FontWeight.w600)),
+        ]);
   }
 }

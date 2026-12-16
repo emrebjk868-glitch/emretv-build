@@ -1199,7 +1199,7 @@ class _PlayerState extends State<PlayerScreen> {
                         duration: const Duration(milliseconds: 650),
                         child: Stack(children: [
                           if (UiX.tv)
-                            _TvBar(player: player, live: live, title: widget.item.name, seekAcc: _seekAcc)
+                            _TvBar(player: player, live: live, item: widget.item, seriesTitle: widget.seriesTitle, seekAcc: _seekAcc, speed: speed)
                           else
                           _TvHudOverlay(
                             player: player,
@@ -1441,9 +1441,17 @@ class _TvHudOverlay extends StatelessWidget {
 class _TvBar extends StatelessWidget {
   final dynamic player;
   final bool live;
-  final String title;
+  final Item item;
+  final String? seriesTitle;
   final int seekAcc;
-  const _TvBar({required this.player, required this.live, required this.title, required this.seekAcc});
+  final double speed;
+  const _TvBar(
+      {required this.player,
+      required this.live,
+      required this.item,
+      this.seriesTitle,
+      required this.seekAcc,
+      this.speed = 1.0});
 
   String _f(Duration d) {
     final t = d.inSeconds < 0 ? 0 : d.inSeconds;
@@ -1452,80 +1460,324 @@ class _TvBar extends StatelessWidget {
     return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
   }
 
+  String _resTag() {
+    final h = player.state.height;
+    final hi = h is num ? h.toInt() : 0;
+    return hi >= 2000
+        ? '4K UHD'
+        : hi >= 1000
+            ? '1080p FHD'
+            : hi >= 700
+                ? '720p HD'
+                : '';
+  }
+
+  Widget _pill(double w, String txt,
+          {Color bg = const Color(0x1FFFFFFF),
+          Color bd = const Color(0x33FFFFFF),
+          Color fg = Colors.white,
+          IconData? ic}) =>
+      Container(
+        padding: EdgeInsets.symmetric(horizontal: 10 * w, vertical: 4 * w),
+        decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8 * w),
+            border: Border.all(color: bd)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (ic != null) ...[
+            Icon(ic, size: 14 * w, color: fg),
+            SizedBox(width: 5 * w)
+          ],
+          Text(txt,
+              style: TextStyle(
+                  color: fg, fontSize: 13 * w, fontWeight: FontWeight.w700)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.of(context).size.width / 1280;
+    final w = MediaQuery.of(context).size.width / 1280,
+        isSeries = item.kind == Kind.series;
+    final st = (seriesTitle ?? '').trim();
+    final mainTitle = (st.isNotEmpty && st != item.name.trim())
+        ? '$st • ${item.name}'
+        : item.name;
+    final res = _resTag();
     return IgnorePointer(
-      child: Container(
-        decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xCC000000), Color(0x00000000), Color(0x00000000), Color(0xDD000000)],
-                stops: [0, 0.22, 0.6, 1])),
-        padding: EdgeInsets.fromLTRB(48 * w, 28 * w, 48 * w, 30 * w),
-        child: Column(children: [
-          Row(children: [
-            Expanded(
-                child: Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontSize: 24 * w, fontWeight: FontWeight.w700))),
-            Text('▲ Seçenekler', style: TextStyle(color: Colors.white70, fontSize: 16 * w)),
-          ]),
-          const Spacer(),
-          if (seekAcc != 0)
-            Padding(
-                padding: EdgeInsets.only(bottom: 14 * w),
-                child: Text('${seekAcc > 0 ? '+' : ''}$seekAcc sn',
-                    style: TextStyle(color: Colors.white, fontSize: 34 * w, fontWeight: FontWeight.w800))),
-          if (live)
-            Row(children: [
-              Text('● CANLI', style: TextStyle(color: Colors.redAccent, fontSize: 20 * w, fontWeight: FontWeight.w700)),
-            ])
-          else
-            StreamBuilder<Duration>(
-                stream: player.stream.position,
-                initialData: player.state.position,
-                builder: (c, ps) {
-                  final pos = ps.data ?? Duration.zero;
-                  return StreamBuilder<Duration>(
-                      stream: player.stream.duration,
-                      initialData: player.state.duration,
-                      builder: (c, ds) {
-                        final dur = ds.data ?? Duration.zero;
-                        final v = dur.inMilliseconds > 0
-                            ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
-                            : 0.0;
-                        return Row(children: [
-                          StreamBuilder<bool>(
-                              stream: player.stream.playing,
-                              initialData: player.state.playing,
-                              builder: (c, pl) => Icon(
-                                  (pl.data ?? true) ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                  color: Colors.white, size: 40 * w)),
-                          SizedBox(width: 14 * w),
-                          Text(_f(pos), style: TextStyle(color: Colors.white, fontSize: 20 * w)),
-                          SizedBox(width: 14 * w),
-                          Expanded(
-                              child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                      value: v,
-                                      minHeight: 10 * w,
-                                      backgroundColor: Colors.white24,
-                                      valueColor: const AlwaysStoppedAnimation(Color(0xFFE53935))))),
-                          SizedBox(width: 14 * w),
-                          Text(_f(dur), style: TextStyle(color: Colors.white70, fontSize: 20 * w)),
-                        ]);
-                      });
-                }),
-        ]),
-      ),
-    );
+        child: Stack(children: [
+      Positioned(
+          top: 24 * w,
+          right: 36 * w,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 14 * w, vertical: 8 * w),
+            decoration: BoxDecoration(
+                color: const Color(0xCC0A0E17),
+                borderRadius: BorderRadius.circular(12 * w),
+                border: Border.all(color: const Color(0x33FFFFFF))),
+            child: Text('▲ Seçenekler',
+                style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 15 * w,
+                    fontWeight: FontWeight.w600)),
+          )),
+      if (seekAcc != 0)
+        Positioned(
+            left: 0,
+            right: 0,
+            bottom: 168 * w,
+            child: Center(
+                child: Container(
+              padding:
+                  EdgeInsets.symmetric(horizontal: 22 * w, vertical: 10 * w),
+              decoration: BoxDecoration(
+                  color: const Color(0xE60A0E17),
+                  borderRadius: BorderRadius.circular(14 * w),
+                  border: Border.all(
+                      color: const Color(0x80E53935), width: 1.5)),
+              child: Text('${seekAcc > 0 ? '+' : ''}$seekAcc sn',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 28 * w,
+                      fontWeight: FontWeight.w800)),
+            ))),
+      Positioned(
+          left: 36 * w,
+          right: 36 * w,
+          bottom: 26 * w,
+          child: StreamBuilder<Duration>(
+            stream: player.stream.position,
+            initialData: player.state.position,
+            builder: (c, ps) {
+              final pos = ps.data ?? Duration.zero;
+              return StreamBuilder<Duration>(
+                stream: player.stream.duration,
+                initialData: player.state.duration,
+                builder: (c, ds) {
+                  final dur = ds.data ?? Duration.zero,
+                      rem = dur > pos ? dur - pos : Duration.zero;
+                  final v = dur.inMilliseconds > 0
+                      ? (pos.inMilliseconds / dur.inMilliseconds)
+                          .clamp(0.0, 1.0)
+                      : 0.0;
+                  return Container(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: 20 * w, vertical: 15 * w),
+                    decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                            colors: [Color(0xE00A0E17), Color(0xF0121826)]),
+                        borderRadius: BorderRadius.circular(18 * w),
+                        border: Border.all(
+                            color: const Color(0x3DFFFFFF), width: 1.2)),
+                    child: Row(children: [
+                      Container(
+                          width: 4 * w,
+                          height: 88 * w,
+                          color: const Color(0xFFE53935)),
+                      SizedBox(width: 14 * w),
+                      Container(
+                          width: 64 * w,
+                          height: 92 * w,
+                          decoration: BoxDecoration(
+                              color: const Color(0x24FFFFFF),
+                              borderRadius: BorderRadius.circular(10 * w),
+                              border:
+                                  Border.all(color: const Color(0x2EFFFFFF))),
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(9 * w),
+                              child: item.icon.isEmpty
+                                  ? Icon(
+                                      isSeries
+                                          ? Icons.video_library_rounded
+                                          : Icons.movie_rounded,
+                                      color: Colors.white70,
+                                      size: 34 * w)
+                                  : Image.network(item.icon,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                          isSeries
+                                              ? Icons.video_library_rounded
+                                              : Icons.movie_rounded,
+                                          color: Colors.white70,
+                                          size: 34 * w)))),
+                      SizedBox(width: 18 * w),
+                      Expanded(
+                          child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(mainTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 22 * w,
+                                    fontWeight: FontWeight.w800)),
+                            SizedBox(height: 8 * w),
+                            Wrap(
+                                spacing: 8 * w,
+                                runSpacing: 6 * w,
+                                children: [
+                                  _pill(
+                                      w,
+                                      live
+                                          ? 'CANLI'
+                                          : (isSeries ? 'DİZİ' : 'FİLM'),
+                                      bg: const Color(0x33EF4444),
+                                      bd: const Color(0x80EF4444),
+                                      fg: const Color(0xFFFECACA),
+                                      ic: live
+                                          ? Icons.fiber_manual_record_rounded
+                                          : (isSeries
+                                              ? Icons.tv_rounded
+                                              : Icons.movie_filter_rounded)),
+                                  if (item.score > 0)
+                                    _pill(w,
+                                        '★ ${item.score.toStringAsFixed(1)}',
+                                        bg: const Color(0x2EF59E0B),
+                                        bd: const Color(0x80F59E0B),
+                                        fg: const Color(0xFFFDE68A)),
+                                  if (res.isNotEmpty)
+                                    _pill(w, res,
+                                        bg: const Color(0x2E38BDF8),
+                                        bd: const Color(0x8038BDF8),
+                                        fg: const Color(0xFFBAE6FD),
+                                        ic: Icons.hd_rounded),
+                                  if (speed != 1.0)
+                                    _pill(w, '${speed}x',
+                                        ic: Icons.speed_rounded),
+                                ]),
+                            if (!live) ...[
+                              SizedBox(height: 11 * w),
+                              Row(children: [
+                                StreamBuilder<bool>(
+                                    stream: player.stream.playing,
+                                    initialData: player.state.playing,
+                                    builder: (c, pl) => Icon(
+                                        (pl.data ?? true)
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        color: Colors.white,
+                                        size: 24 * w)),
+                                SizedBox(width: 8 * w),
+                                Text(_f(pos),
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15 * w,
+                                        fontWeight: FontWeight.w700)),
+                                SizedBox(width: 10 * w),
+                                Expanded(
+                                    child: ClipRRect(
+                                        borderRadius:
+                                            BorderRadius.circular(5 * w),
+                                        child: LinearProgressIndicator(
+                                            value: v,
+                                            minHeight: 7 * w,
+                                            backgroundColor: Colors.white24,
+                                            valueColor:
+                                                const AlwaysStoppedAnimation(
+                                                    Color(0xFFE53935))))),
+                                SizedBox(width: 10 * w),
+                                Text('-${_f(rem)} / ${_f(dur)}',
+                                    style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 15 * w,
+                                        fontWeight: FontWeight.w600)),
+                              ]),
+                            ],
+                          ])),
+                      SizedBox(width: 16 * w),
+                      Container(
+                          width: 1,
+                          height: 76 * w,
+                          color: const Color(0x2EFFFFFF)),
+                      SizedBox(width: 18 * w),
+                      _VodClock(scale: w, rem: live ? Duration.zero : rem),
+                    ]),
+                  );
+                },
+              );
+            },
+          )),
+    ]));
   }
 }
 
+class _VodClock extends StatefulWidget {
+  final double scale;
+  final Duration rem;
+  const _VodClock({required this.scale, required this.rem});
+  @override
+  State<_VodClock> createState() => _VodClockState();
+}
+
+class _VodClockState extends State<_VodClock> {
+  static const _d = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  static const _m = [
+    'Oca',
+    'Şub',
+    'Mar',
+    'Nis',
+    'May',
+    'Haz',
+    'Tem',
+    'Ağu',
+    'Eyl',
+    'Eki',
+    'Kas',
+    'Ara'
+  ];
+  late DateTime _n = DateTime.now();
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _n = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.scale,
+        hh = _n.hour.toString().padLeft(2, '0'),
+        mm = _n.minute.toString().padLeft(2, '0');
+    final end = widget.rem.inSeconds > 10 ? _n.add(widget.rem) : null;
+    final endTxt = end != null
+        ? 'Bitiş ${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}'
+        : '';
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text('$hh:$mm',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 30 * s,
+                  height: 1.05,
+                  fontWeight: FontWeight.w800)),
+          SizedBox(height: 4 * s),
+          Text('${_n.day} ${_m[_n.month - 1]} ${_d[_n.weekday - 1]}',
+              style: TextStyle(
+                  color: const Color(0xB8CBD5E1),
+                  fontSize: 13 * s,
+                  fontWeight: FontWeight.w600)),
+          if (endTxt.isNotEmpty) ...[
+            SizedBox(height: 3 * s),
+            Text(endTxt,
+                style: TextStyle(
+                    color: const Color(0xFFFDE68A),
+                    fontSize: 12.5 * s,
+                    fontWeight: FontWeight.w700))
+          ],
+        ]);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // TV: goruntu modu, canli oynatici ayari, uygulama arka plana gidince durdurma
