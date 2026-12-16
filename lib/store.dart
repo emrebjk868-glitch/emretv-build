@@ -56,7 +56,6 @@ class Store {
 
   static List<String>? _favRaw, _recRaw;
   static List<Item>? _favC, _recC;
-  static Set<String>? _favKeys;
 
   static bool _same(List<String> a, List<String> b) {
     if (a.length != b.length) return false;
@@ -71,15 +70,11 @@ class Store {
     if (_favC == null || !_same(raw, _favRaw!)) {
       _favC = raw.map((s) => Item.fromJson(jsonDecode(s))).toList();
       _favRaw = List.of(raw);
-      _favKeys = {for (final f in _favC!) f.key};
     }
     return List.of(_favC!);
   }
 
-  static bool isFavorite(Item i) {
-    if (_favKeys == null) favorites();
-    return _favKeys!.contains(i.key);
-  }
+  static bool isFavorite(Item i) => favorites().any((f) => f.key == i.key);
 
   static Future<void> toggle(Item i) async {
     final l = favorites();
@@ -269,7 +264,6 @@ class Store {
     if (cur == id) return;
     if (cur != null) await _stash(cur);
     await _restore(id);
-    await Xtream.clearCache();
     await _secure.write(key: 'active_acc', value: id);
     await _saveRaw(Xtream(l[i]['s'], l[i]['u'], l[i]['p']));
   }
@@ -302,7 +296,6 @@ class Store {
   }
 
   static Future<void> logout() async {
-    await Xtream.clearCache();
     final cur = await _activeId();
     if (cur == null) {
       await _logoutRaw();

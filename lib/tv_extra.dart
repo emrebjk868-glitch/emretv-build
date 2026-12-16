@@ -306,7 +306,7 @@ class _TvSettingsState extends State<TvSettings> {
               () => Notifier.test().then(say)),
           _tvBtn(
               context,
-              'Doğrudan video çıkışı: ${(Store.prefs.getBool('tv_embed') ?? true) ? 'Açık' : 'Kapalı'} (deneysel)',
+              'Doğrudan video çıkışı: ${(Store.prefs.getBool('tv_embed') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.hd_rounded, () async {
             final v = !(Store.prefs.getBool('tv_embed') ?? false);
             await Store.prefs.setBool('tv_embed', v);
@@ -317,7 +317,7 @@ class _TvSettingsState extends State<TvSettings> {
           }),
           _tvBtn(
               context,
-              'Canlı yayın doğrudan çıkış: ${(Store.prefs.getBool('tv_embed_live') ?? true) ? 'Açık' : 'Kapalı'} (deneysel)',
+              'Canlı yayın doğrudan çıkış: ${(Store.prefs.getBool('tv_embed_live') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.live_tv_rounded, () async {
             final v = !(Store.prefs.getBool('tv_embed_live') ?? false);
             await Store.prefs.setBool('tv_embed_live', v);

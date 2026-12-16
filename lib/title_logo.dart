@@ -26,7 +26,7 @@ class TitleLogoLoading extends StatefulWidget {
 class _TitleLogoLoadingState extends State<TitleLogoLoading>
     with SingleTickerProviderStateMixin {
   late final AnimationController _fill = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1300));
+      vsync: this, duration: const Duration(milliseconds: 3800));
   String? _logo;
   bool _lookupDone = false;
   bool _fading = false;
@@ -100,7 +100,7 @@ class _TitleLogoLoadingState extends State<TitleLogoLoading>
       } catch (_) {}
       started = s.playing == true && !b && s.position > Duration.zero;
     } catch (_) {}
-    final minMs = _logo != null ? 1450 : 450;
+    final minMs = _logo != null ? 4500 : 700;
     if ((started && ms >= minMs && (_lookupDone || ms > 2500) && (_logo == null || _fill.isCompleted)) || ms > 30000) {
       setState(() => _fading = true);
       _goneT = Timer(const Duration(milliseconds: 500), () {

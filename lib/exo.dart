@@ -282,9 +282,8 @@ class ExoView extends StatelessWidget {
   final dynamic player;
   final BoxFit fit;
   final TextStyle? subStyle;
-  final double zoom;
-  final EdgeInsetsGeometry subPadding;
-  const ExoView({super.key, required this.player, this.fit = BoxFit.contain, this.subStyle, this.zoom = 1.0, this.subPadding = const EdgeInsets.fromLTRB(24, 0, 24, 36)});
+  const ExoView(
+      {super.key, required this.player, this.fit = BoxFit.contain, this.subStyle});
 
   Widget _surface(ExoPlayer p) => PlatformViewLink(
         viewType: 'emretv/exoview',
@@ -330,16 +329,18 @@ class ExoView extends StatelessWidget {
               vh = wide ? ch : cw / ar;
             }
           }
-          final surf = zoom > 1.001 ? Transform.scale(scale: zoom, child: _surface(p)) : _surface(p);
-          return ClipRect(child: OverflowBox(maxWidth: vw, maxHeight: vh, child: SizedBox(width: vw, height: vh, child: surf)));
+          return ClipRect(
+              child: OverflowBox(
+                  maxWidth: vw,
+                  maxHeight: vh,
+                  child: SizedBox(width: vw, height: vh, child: _surface(p))));
         }),
       ),
-      Positioned.fill(
-        child: Padding(
-          padding: subPadding,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: IgnorePointer(
+      Positioned(
+        left: 24,
+        right: 24,
+        bottom: 36,
+        child: IgnorePointer(
           child: ValueListenableBuilder<String>(
             valueListenable: p.cue,
             builder: (c, t, _) => t.isEmpty
@@ -353,8 +354,6 @@ class ExoView extends StatelessWidget {
                             height: 1.3,
                             fontWeight: FontWeight.w600,
                             backgroundColor: Color(0x99000000))),
-              ),
-            ),
           ),
         ),
       ),

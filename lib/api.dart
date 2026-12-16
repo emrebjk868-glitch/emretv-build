@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
@@ -73,36 +71,24 @@ class Category {
 }
 
 class Xtream {
-  static final Map<String, dynamic> _mem = {};
-  static final Map<String, Future<dynamic>> _inf = {};
-  static Future<void> clearCache() async {
-    _mem.clear();
-    _inf.clear();
-  }
   final String server, user, pass;
   Xtream(String server, this.user, this.pass) : server = clean(server);
+
   static String clean(String s) {
     s = s.trim();
     if (!s.startsWith('http')) s = 'http://$s';
-    return Uri.parse(s).origin;
+    final u = Uri.parse(s);
+    return u.origin;
   }
-  Future<dynamic> _net(Uri u, String? k) async {
-    final r = await http.get(u).timeout(const Duration(seconds: 60));
+
+  Future<dynamic> _get([Map<String, String> q = const {}]) async {
+    final uri = Uri.parse('$server/player_api.php').replace(
+        queryParameters: {'username': user, 'password': pass, ...q});
+    final r = await http.get(uri).timeout(const Duration(seconds: 60));
     if (r.statusCode != 200) throw Exception('Sunucu hatası ${r.statusCode}');
     final b = r.bodyBytes;
-    final d = b.length > 120000 ? await compute(_decodeJson, b) : _decodeJson(b);
-    if (k != null && d is List && d.isNotEmpty) _mem[k] = d;
-    return d;
-  }
-  Future<dynamic> _get([Map<String, String> q = const {}]) async {
-    final a = q['action'];
-    final k = a != null ? '${server.hashCode}_${user.hashCode}_${a}_${q['category_id'] ?? 'all'}' : null;
-    if (k != null && _mem.containsKey(k)) return _mem[k];
-    final u = Uri.parse('$server/player_api.php').replace(queryParameters: {'username': user, 'password': pass, ...q});
-    if (k != null) {
-      return _inf[k] ??= _net(u, k).whenComplete(() => _inf.remove(k));
-    }
-    return _net(u, null);
+    if (b.length > 120000) return compute(_decodeJson, b);
+    return _decodeJson(b);
   }
 
   Future<void> login() async {
