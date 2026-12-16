@@ -354,7 +354,6 @@ class _TvLiveState extends State<TvLive> {
         SizedBox(
             width: _s(context, 210),
             child: ListView.builder(
-                itemExtent: _s(context, 52),
                 itemCount: shownCats.length + 1,
                 itemBuilder: (c, i) {
                   if (i == shownCats.length) return _editTile(c);
@@ -375,6 +374,7 @@ class _TvLiveState extends State<TvLive> {
  if (!edit) { setState(() => _focusCat = k.id); _pick(k); }
  },
                           builder: (c, f) => Container(
+                              alignment: Alignment.centerLeft,
                               padding: EdgeInsets.symmetric(
                                   horizontal: 14, vertical: _s(c, 12)),
                               decoration: BoxDecoration(
