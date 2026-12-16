@@ -555,7 +555,7 @@ class _TvFullState extends State<_TvFull> {
               child: Row(children: [
                 Container(width: _s(context, 4), height: _s(context, 62), color: _red),
                 SizedBox(width: _s(context, 14)),
-                Container(width: _s(context, 74), height: _s(context, 74), padding: EdgeInsets.all(_s(context, 8)), decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(_s(context, 14))), child: it != null ? ((it.img).isEmpty ? Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34)) : Image.network(it.img, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34)))) : Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34))),
+                Container(width: _s(context, 74), height: _s(context, 74), padding: EdgeInsets.all(_s(context, 8)), decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(_s(context, 14))), child: it != null ? ((it.icon).isEmpty ? Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34)) : Image.network(it.icon, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34)))) : Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 34))),
                 SizedBox(width: _s(context, 18)),
                 Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(chIdx >= 0 ? '${chIdx + 1}. ${it?.name ?? ''}' : (it?.name ?? ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: _s(context, 24), fontWeight: FontWeight.w800)),
@@ -582,7 +582,7 @@ class _TvFullState extends State<_TvFull> {
                 Expanded(child: ListView.builder(controller: _dsc, itemExtent: itemH, itemCount: l.length, itemBuilder: (c, i) {
                   final ch = l[i], cur = i == _cursor, on = ch.key == it?.key;
                   return Container(margin: const EdgeInsets.only(bottom: 6), padding: EdgeInsets.symmetric(horizontal: _s(c, 12)), decoration: BoxDecoration(color: cur ? _red : on ? const Color(0x33E53935) : const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(10)), child: Row(children: [
-                    SizedBox(width: _s(c, 34), height: _s(c, 34), child: ((ch.img).isEmpty ? Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 20)) : Image.network(ch.img, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 20))))),
+                    SizedBox(width: _s(c, 34), height: _s(c, 34), child: ((ch.icon).isEmpty ? Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 20)) : Image.network(ch.icon, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.live_tv_rounded, color: Colors.white70, size: _s(context, 20))))),
                     const SizedBox(width: 10),
                     Expanded(child: Text(ch.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: _s(c, 16), fontWeight: cur || on ? FontWeight.w700 : FontWeight.w400))),
                     if (on) Icon(Icons.play_arrow_rounded, color: Colors.white, size: _s(c, 22)),
