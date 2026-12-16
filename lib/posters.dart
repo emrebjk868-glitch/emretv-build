@@ -1,0 +1,908 @@
+import 'skeleton.dart';
+import 'btns.dart';
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'api.dart';
+import 'tmdb.dart';
+import 'player.dart';
+import 'store.dart';
+import 'extras.dart';
+import 'tv_fancy.dart';
+
+Future<void> openItem(BuildContext c, Xtream x, Item i) {
+  final w = i.kind == Kind.live
+      ? PlayerScreen(x.url(i), i)
+      : DetailScreen(x, i);
+  final Route<void> r =
+      (UiX.mobile || UiX.tv) ? UiX.route(w) : MaterialPageRoute<void>(builder: (_) => w);
+  return Navigator.push<void>(c, r);
+}
+
+class Poster extends StatelessWidget {
+  final Item item;
+  final VoidCallback onTap;
+  const Poster(this.item, this.onTap, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    const empty = ColoredBox(
+        color: Color(0xFF1A1C24), child: Center(child: Icon(Icons.movie)));
+    return FadeSlide(
+        child: PressScale(
+            onTap: onTap,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                      child: Container(
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white10),
+                              boxShadow: const [
+                                BoxShadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 6,
+                                    offset: Offset(0, 2))
+                              ]),
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(15),
+                              child: Stack(fit: StackFit.expand, children: [
+                                item.icon.isEmpty
+                                    ? _TmdbFill(title: item.title, fallback: empty)
+                                    : _RetryPosterImage(
+                                        url: item.icon,
+                                        title: item.title,
+                                        fallback: empty),
+                                if (item.score > 0)
+                                  Positioned(
+                                      top: 6,
+                                      left: 6,
+                                      child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                              color: const Color(0xE6B71C1C),
+                                              borderRadius:
+                                                  BorderRadius.circular(8)),
+                                          child: Text(
+                                              item.score.toStringAsFixed(1),
+                                              style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight:
+                                                      FontWeight.w700)))),
+                                Positioned.fill(
+                                    child: IgnorePointer(
+                                        child: Extras.overlay(item))),
+                if (Store.position(item) > 10 && Store.duration(item) > 0)
+                  Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                          value: (Store.position(item) / Store.duration(item))
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                          minHeight: 4,
+                          backgroundColor: Colors.black54,
+                          color: const Color(0xFFE53935))),
+                              ])))),
+                  const SizedBox(height: 4),
+                  Text(item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(item.details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.white54)),
+                ])));
+  }
+}
+
+class PosterGrid extends StatefulWidget {
+  final Xtream x;
+  final List<Item> items;
+  final int sort0;
+  const PosterGrid(this.x, this.items, {this.sort0 = 0, super.key});
+  @override
+  State<PosterGrid> createState() => _GridState();
+}
+
+class _GridState extends State<PosterGrid> {
+  String q = '';
+  late int sort = widget.sort0;
+  bool good = false;
+  static const names = ['Yeni', 'Puan', 'A-Z', 'Yıl'];
+  @override
+  Widget build(BuildContext context) {
+    var l =
+        widget.items.where((e) => e.name.toLowerCase().contains(q)).toList();
+    if (good) l = l.where((e) => e.score >= 7).toList();
+    if (sort == 0) l.sort((a, b) => b.added.compareTo(a.added));
+    if (sort == 1) l.sort((a, b) => b.score.compareTo(a.score));
+    if (sort == 2) l.sort((a, b) => a.title.compareTo(b.title));
+    if (sort == 3) l.sort((a, b) => Extras.year(b).compareTo(Extras.year(a)));
+    return Column(children: [
+      Padding(
+          padding: const EdgeInsets.all(8),
+          child: TextField(
+              decoration: const InputDecoration(
+                  hintText: 'Ara', prefixIcon: Icon(Icons.search)),
+              onChanged: (v) => setState(() => q = v.toLowerCase()))),
+      SizedBox(
+          height: 40,
+          child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                for (var i = 0; i < names.length; i++)
+                  Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                          label: Text(names[i]),
+                          selected: sort == i,
+                          onSelected: (_) => setState(() => sort = i))),
+                FilterChip(
+                    label: const Text('Puan 7+'),
+                    selected: good,
+                    onSelected: (v) => setState(() => good = v)),
+              ])),
+      Expanded(
+          child: GridView.builder(
+              padding: const EdgeInsets.all(8),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 140,
+                  childAspectRatio: 0.6,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 12),
+              itemCount: l.length,
+              itemBuilder: (_, i) =>
+                  Poster(l[i], () => openItem(context, widget.x, l[i])))),
+    ]);
+  }
+}
+
+class NewScreen extends StatefulWidget {
+  final Xtream x;
+  const NewScreen(this.x, {super.key});
+  @override
+  State<NewScreen> createState() => _NewState();
+}
+
+class _NewState extends State<NewScreen> {
+  final pc = PageController();
+  Timer? auto, ref;
+  int page = 0, heroCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    ref = Timer.periodic(const Duration(minutes: 10), (_) { if (mounted) refresh(); });
+    auto = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!pc.hasClients || heroCount < 2) return;
+      pc.animateToPage((page + 1) % heroCount,
+          duration: const Duration(milliseconds: 500), curve: Curves.easeOut);
+    });
+  }
+
+  @override
+  void dispose() {
+    auto?.cancel();
+    ref?.cancel();
+    pc.dispose();
+    super.dispose();
+  }
+
+  Widget heroes(List<Item> l) {
+    heroCount = l.length;
+    return Column(children: [
+      SizedBox(
+          height: 470,
+          child: PageView.builder(
+              controller: pc,
+              itemCount: l.length,
+              onPageChanged: (p) => setState(() => page = p),
+              itemBuilder: (_, k) => hero(l[k]))),
+      const SizedBox(height: 6),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var k = 0; k < l.length; k++)
+          AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.all(3),
+              width: k == page ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                  color: k == page ? Colors.redAccent : Colors.white24,
+                  borderRadius: BorderRadius.circular(3))),
+      ]),
+    ]);
+  }
+
+  late Future<List<Item>> allMovies = widget.x.items(Kind.movie);
+  late Future<List<Item>> movies = allMovies.then(Xtream.newestOf);
+  late Future<List<Item>> top = allMovies.then(Xtream.topOf);
+  late Future<List<Item>> series = widget.x.newest(Kind.series);
+
+  void refreshAll() {
+    refresh();
+    Refresh.tick.value++;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Canlı TV, film ve dizi listeleri yenileniyor'),
+        duration: Duration(seconds: 2)));
+  }
+
+  void refresh() => setState(() {
+        allMovies = widget.x.items(Kind.movie);
+        movies = allMovies.then(Xtream.newestOf);
+        top = allMovies.then(Xtream.topOf);
+        series = widget.x.newest(Kind.series);
+      });
+
+  Future<void> open(Item i) async {
+    await openItem(context, widget.x, i);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> remove(Item i) async {
+    await Store.removeRecent(i);
+    if (mounted) setState(() {});
+  }
+
+  Widget hero(Item i) => InkWell(
+    onTap: () => open(i),
+    child: SizedBox(
+      height: 470,
+      width: double.infinity,
+      child: Stack(fit: StackFit.expand, children: [
+        heroBg(i.icon),
+        Positioned(
+            left: 16,
+            right: 16,
+            bottom: 28,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(i.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 26, fontWeight: FontWeight.bold)),
+                  Text(i.details,
+                      style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 10),
+                  heroBtn(onTap: () => open(i)),
+                ])),
+      ]),
+    ));
+
+  Widget strip(List<Item> l, {bool removable = false, bool big = false}) => SizedBox(
+      height: big ? 262 : 210,
+      child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          itemCount: l.length,
+          itemBuilder: (_, i) => Container(
+              width: big ? 160 : 128,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Stack(children: [
+                Positioned.fill(child: Poster(l[i], () => open(l[i]))),
+                if (removable)
+                  Positioned(
+                      top: 0,
+                      right: 0,
+                      child: IconButton(
+                          tooltip: 'Listeden kaldır',
+                          style: IconButton.styleFrom(
+                              backgroundColor: Colors.black87),
+                          iconSize: 18,
+                          icon: const Icon(Icons.close),
+                          onPressed: () => remove(l[i]))),
+              ]))));
+
+  Widget allLink(String t, Future<List<Item>> Function() f, int sort) =>
+      TextButton(
+          onPressed: () => Navigator.push(
+              context, UiX.route(AllScreen(widget.x, t, f(), sort))),
+          child: const Text('Tümü'));
+
+  Widget title(String t) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 14, 12, 8),
+      child: Row(children: [
+        AccentBar(h: 18),
+        const SizedBox(width: 8),
+        Text(t,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]));
+
+  Widget section(String t, Widget child, {Widget? action}) => Container(
+      margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+      padding: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: title(t)), if (action != null) action]),
+        child,
+      ]));
+
+  Widget remote(Future<List<Item>> f) => FutureBuilder<List<Item>>(
+      future: f,
+      builder: (_, s) {
+        if (s.connectionState != ConnectionState.done) {
+          return const SkeletonStrip();
+        }
+        if (s.hasError) {
+          return const ListTile(title: Text('Yüklenemedi. Güncelle\'ye bas.'));
+        }
+        return strip(s.data!);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = Store.recent();
+    return RefreshIndicator(
+        color: Colors.redAccent,
+        onRefresh: () async {
+          refreshAll();
+          await Future.delayed(const Duration(milliseconds: 800));
+        },
+        child: ListView(padding: EdgeInsets.zero, children: [
+      FutureBuilder<List<Item>>(
+          future: movies,
+          builder: (_, s) {
+            final l =
+                (s.data ?? <Item>[]).where((e) => e.icon.isNotEmpty).take(5).toList();
+            return l.isEmpty ? const SizedBox() : heroes(l);
+          }),
+      section('En beğenilen 5 film', remote(top),
+          action: Row(mainAxisSize: MainAxisSize.min, children: [
+            allLink('En beğenilen filmler', () => allMovies, 1),
+            IconButton(
+              tooltip: 'Güncelle',
+              style: IconButton.styleFrom(
+                  backgroundColor: Colors.white10,
+                  foregroundColor: Colors.redAccent.shade200),
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: refreshAll)])),
+      if (recent.isNotEmpty)
+        section('İzlemeye devam et', strip(recent, removable: true, big: true),
+            action: TextButton(
+                onPressed: () async {
+                  await Store.clearRecent();
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Tümünü sil'))),
+      section('Yeni eklenen filmler', remote(movies),
+          action: allLink('Yeni eklenen filmler', () => allMovies, 0)),
+      section('Yeni eklenen / güncellenen diziler', remote(series),
+          action: allLink('Diziler', () => widget.x.items(Kind.series), 0)),
+      const SizedBox(height: 16),
+    ]));
+  }
+}
+
+class DetailScreen extends StatefulWidget {
+  final Xtream x;
+  final Item item;
+  const DetailScreen(this.x, this.item, {super.key});
+  @override
+  State<DetailScreen> createState() => _DetailState();
+}
+
+class _DetailState extends State<DetailScreen> {
+  bool get episode =>
+      widget.item.kind == Kind.series && widget.item.added == -1;
+  bool get series => widget.item.kind == Kind.series && !episode;
+  late final Future<Map<String, String>> info = episode
+      ? _epInfo()
+      : widget.x.info(widget.item);
+  late final Future<Map<String, List<Item>>> seasons =
+      series ? widget.x.episodes(widget.item.id) : Future.value({});
+
+  Future<Map<String, String>> _epInfo() async {
+    try {
+      final k = await Store.tmdbKey();
+      if (k == null || k.isEmpty) return {};
+      final name = widget.item.title
+          .split(RegExp(r'\s*[-–]?\s*S\d{1,2}\s*E\d{1,3}', caseSensitive: false))
+          .first
+          .trim();
+      if (name.isEmpty) return {};
+      final r = await Tmdb(k).search(name);
+      for (final t in r) {
+        if (t.overview.trim().isNotEmpty) return {'plot': t.overview.trim()};
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> play(Item i, {bool restart = false}) async {
+    if (restart) Store.setPosition(i, 0);
+    List<Item> q = const [];
+    if (series) {
+      try {
+        q = (await seasons).values.expand((e) => e).toList();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                PlayerScreen(widget.x.url(i), i,
+                queue: q,
+                urlOf: widget.x.url,
+                seriesTitle: series ? widget.item.title : null)));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> trailer() async {
+    String m = '';
+    try {
+      final k = await Store.tmdbKey();
+      if (k == null) {
+        m = 'Fragman için Keşfet sekmesinde TMDB anahtarı gir';
+      } else {
+        final u = await Tmdb(k).trailerByTitle(
+            widget.item.title, widget.item.kind == Kind.series);
+        if (u == null) {
+          m = 'Fragman bulunamadı';
+        } else {
+          await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+        }
+      }
+    } catch (_) {
+      m = 'Fragman açılamadı';
+    }
+    if (m.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    }
+  }
+
+  String time(int s) =>
+      '${s ~/ 3600}:${'${s ~/ 60 % 60}'.padLeft(2, '0')}:${'${s % 60}'.padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) =>
+      UiX.mobile
+          ? _mobileBuild(context)
+          : (UiX.tv ? _tvFancyBuild(context) : _tvBuild(context));
+
+  Widget _tvFancyBuild(BuildContext context) => TvFxDetail(
+      item: widget.item,
+      series: series,
+      episode: episode,
+      info: info,
+      seasons: seasons,
+      onPlay: (e, r) => play(e, restart: r),
+      onTrailer: trailer,
+      onFav: () => Store.toggle(widget.item));
+
+  String _first4(String s) {
+    final m = RegExp(r'(19|20)\d{2}').firstMatch(s);
+    return m == null ? '' : m.group(0)!;
+  }
+
+  String _dur(Map<String, String> m) {
+    final d = (m['duration'] ?? '').trim();
+    final p = d.split(':');
+    if (p.length == 3) {
+      final h = int.tryParse(p[0]) ?? 0, mi = int.tryParse(p[1]) ?? 0;
+      if (h > 0) return '$h sa $mi dk';
+      if (mi > 0) return '$mi dk';
+    }
+    final r = int.tryParse(m['episode_run_time'] ?? '') ?? 0;
+    return r > 0 ? '$r dk' : '';
+  }
+
+  Widget _mobileBuild(BuildContext context) {
+    final i = widget.item;
+    final pos = Store.position(i);
+    final fav = Store.isFavorite(i);
+    final mq = MediaQuery.of(context);
+    final posterH = (mq.size.height * 0.38).clamp(200.0, 340.0).toDouble();
+    Widget plain(String t, {Color c = Colors.white70, double fs = 14}) =>
+        Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(t, style: TextStyle(color: c, fontSize: fs, height: 1.4)));
+    return Scaffold(
+        backgroundColor: Colors.black,
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            actions: [
+              if (!episode)
+                IconButton(
+                    icon: Icon(fav ? Icons.star : Icons.star_border),
+                    onPressed: () async {
+                      await Store.toggle(i);
+                      if (mounted) setState(() {});
+                    })
+            ]),
+        body: Stack(children: [
+          if (i.icon.isNotEmpty)
+            Positioned.fill(
+                child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                    child: Image.network(i.icon,
+                        fit: BoxFit.cover,
+                        cacheWidth: 240,
+                        errorBuilder: (_, __, ___) => const SizedBox()))),
+          Positioned.fill(
+              child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.30),
+                            Colors.black.withOpacity(0.80),
+                            Colors.black
+                          ],
+                          stops: const [0.0, 0.55, 1.0])))),
+          ListView(
+              padding: EdgeInsets.fromLTRB(
+                  18, mq.padding.top + kToolbarHeight + 4, 18, 32),
+              children: [
+                if (i.icon.isNotEmpty)
+                  Center(
+                      child: Container(
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: const [
+                                BoxShadow(
+                                    color: Color(0x66E53935),
+                                    blurRadius: 28,
+                                    offset: Offset(0, 8))
+                              ]),
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Image.network(i.icon,
+                                  height: posterH,
+                                  errorBuilder: (_, __, ___) =>
+                                      SizedBox(height: posterH))))),
+                const SizedBox(height: 18),
+                Text(episode ? i.name : i.title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                FutureBuilder<Map<String, String>>(
+                    future: info,
+                    builder: (_, s) {
+                      final m = s.data ?? <String, String>{};
+                      final yr = Extras.year(i) > 0
+                          ? '${Extras.year(i)}'
+                          : _first4(
+                              '${m['releasedate'] ?? m['releaseDate'] ?? ''}');
+                      final dur = _dur(m);
+                      final g = (m['genre'] ?? '')
+                          .split(RegExp(r'[,/]'))
+                          .first
+                          .trim();
+                      final r = double.tryParse(m['rating'] ?? '') ??
+                          i.score.toDouble();
+                      return Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (r > 0)
+                              UiPill(r.toStringAsFixed(1), icon: Icons.star),
+                            if (yr.isNotEmpty)
+                              UiPill(yr, icon: Icons.calendar_today),
+                            if (dur.isNotEmpty)
+                              UiPill(dur, icon: Icons.schedule),
+                            if (g.isNotEmpty) UiPill(g),
+                            for (final b in Extras.badges(i)) UiPill(b),
+                          ]);
+                    }),
+                const SizedBox(height: 18),
+                if (!series) ...[
+                  izleBtn(onPressed: () => play(i), label: Text(pos > 10 ? 'Devam et (${time(pos)})' : 'İzle',
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w700)), full: true),
+                  if (pos > 10)
+                    TextButton(
+                        onPressed: () => play(i, restart: true),
+                        child: const Text('Baştan başlat')),
+                ],
+                if (!episode)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: fragBtn(onPressed: trailer, label: const Text('Fragman'), full: true)),
+                FutureBuilder<Map<String, String>>(
+                    future: info,
+                    builder: (_, s) {
+                      final m = s.data ?? <String, String>{};
+                      String v(String k) => m[k] ?? '';
+                      return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (v('plot').isNotEmpty) plain(v('plot')),
+                            if (v('director').isNotEmpty)
+                              plain('Yönetmen: ${v('director')}',
+                                  c: Colors.white54, fs: 13),
+                            if (v('cast').isNotEmpty)
+                              plain('Oyuncular: ${v('cast')}',
+                                  c: Colors.white54, fs: 13),
+                          ]);
+                    }),
+                if (series)
+                  FutureBuilder<Map<String, List<Item>>>(
+                      future: seasons,
+                      builder: (_, s) {
+                        if (s.hasError) {
+                          return const Padding(
+                              padding: EdgeInsets.only(top: 16),
+                              child: Text('Bölümler yüklenemedi'));
+                        }
+                        if (!s.hasData) {
+                          return const Padding(
+                              padding: EdgeInsets.only(top: 24),
+                              child:
+                                  SkeletonGrid());
+                        }
+                        return Container(
+                            margin: const EdgeInsets.only(top: 16),
+                            decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: Colors.white10)),
+                            child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: Column(children: [
+                                  for (final season in s.data!.entries)
+                                    ExpansionTile(
+                                        shape: const Border(),
+                                        collapsedShape: const Border(),
+                                        title: Text('Sezon ${season.key}'),
+                                        children: [
+                                          for (final e in season.value)
+                                            ListTile(
+                                                title: Text(e.name),
+                                                leading: const Icon(
+                                                    Icons.play_arrow),
+                                                subtitle: Store.position(e) > 10
+                                                    ? Text(
+                                                        'Kaldığın yer: ${time(Store.position(e))}')
+                                                    : null,
+                                                onTap: () => play(e))
+                                        ])
+                                ])));
+                      }),
+              ]),
+        ]));
+  }
+
+  Widget _tvBuild(BuildContext context) {
+    final i = widget.item;
+    final pos = Store.position(i);
+    final fav = Store.isFavorite(i);
+    return Scaffold(
+        appBar: AppBar(title: Text(i.name), actions: [
+          if (!episode)
+            IconButton(
+                icon: Icon(fav ? Icons.star : Icons.star_border),
+                onPressed: () async {
+                  await Store.toggle(i);
+                  if (mounted) setState(() {});
+                })
+        ]),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (i.icon.isNotEmpty)
+            Center(
+                child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.network(i.icon,
+                        height: 320,
+                        errorBuilder: (_, __, ___) => const SizedBox()))),
+          const SizedBox(height: 16),
+          if (!series) ...[
+            izleBtn(onPressed: () => play(i), label: Text(pos > 10 ? 'Devam et (${time(pos)})' : 'İzle'), full: false),
+            if (pos > 10)
+              TextButton(
+                  onPressed: () => play(i, restart: true),
+                  child: const Text('Baştan başlat')),
+          ],
+          if (!episode)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: fragBtn(onPressed: trailer, label: const Text('Fragman'), full: false)),
+          FutureBuilder<Map<String, String>>(
+              future: info,
+              builder: (_, s) {
+                final m = s.data ?? {};
+                Widget row(String label, String key) =>
+                    (m[key] ?? '').isEmpty
+                        ? const SizedBox()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text('$label${m[key]}'));
+                return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      row('⭐ ', 'rating'),
+                      row('Tür: ', 'genre'),
+                      row('', 'plot'),
+                      row('Yönetmen: ', 'director'),
+                      row('Oyuncular: ', 'cast'),
+                    ]);
+              }),
+          if (series)
+            FutureBuilder<Map<String, List<Item>>>(
+                future: seasons,
+                builder: (_, s) {
+                  if (s.hasError) return const Text('Bölümler yüklenemedi');
+                  if (!s.hasData) {
+                    return const SkeletonGrid();
+                  }
+                  return Column(children: [
+                    for (final season in s.data!.entries)
+                      ExpansionTile(
+                          title: Text('Sezon ${season.key}'),
+                          children: [
+                            for (final e in season.value)
+                              ListTile(
+                                  title: Text(e.name),
+                                  leading: const Icon(Icons.play_arrow),
+                                  subtitle: Store.position(e) > 10
+                                      ? Text(
+                                          'Kaldığın yer: ${time(Store.position(e))}')
+                                      : null,
+                                  onTap: () => play(e))
+                          ])
+                  ]);
+                }),
+        ]));
+  }
+}
+
+class IptvSearchScreen extends StatefulWidget {
+  final Xtream x;
+  const IptvSearchScreen(this.x, {super.key});
+  @override
+  State<IptvSearchScreen> createState() => _GlobalSearchState();
+}
+
+class _GlobalSearchState extends State<IptvSearchScreen> {
+  late final Future<List<Item>> all = Future.wait(
+          [for (final k in Kind.values) widget.x.items(k)])
+      .then((l) => l.expand((e) => e).toList());
+  String q = '';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(
+          title: TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                  hintText: 'Kanal, film veya dizi ara',
+                  border: InputBorder.none),
+              onChanged: (v) => setState(() => q = v.trim().toLowerCase()))),
+      body: FutureBuilder<List<Item>>(
+          future: all,
+          builder: (_, s) {
+            if (s.hasError) return const Center(child: Text('Yüklenemedi'));
+            if (!s.hasData) {
+              return const SkeletonGrid();
+            }
+            if (q.length < 2) {
+              return const Center(child: Text('En az 2 harf yaz'));
+            }
+            final l = s.data!
+                .where((e) => e.name.toLowerCase().contains(q))
+                .take(200)
+                .toList();
+            return ListView.builder(
+                itemCount: l.length,
+                itemBuilder: (_, i) => ListTile(
+                    leading: Icon(const [
+                      Icons.live_tv,
+                      Icons.movie,
+                      Icons.video_library
+                    ][l[i].kind.index]),
+                    title: Text(l[i].title),
+                    subtitle:
+                        l[i].details.isEmpty ? null : Text(l[i].details),
+                    onTap: () => openItem(context, widget.x, l[i])));
+          }));
+}
+
+class _RetryPosterImage extends StatefulWidget {
+  final String url, title; final Widget fallback;
+  const _RetryPosterImage({required this.url, required this.title, required this.fallback});
+  @override State<_RetryPosterImage> createState() => _RetryPosterImageState();
+}
+class _RetryPosterImageState extends State<_RetryPosterImage> {
+  int _attempt = 0; bool _failed = false;
+  @override void didUpdateWidget(covariant _RetryPosterImage oldWidget) { super.didUpdateWidget(oldWidget); if (oldWidget.url != widget.url) { _attempt = 0; _failed = false; } }
+  @override Widget build(BuildContext context) {
+    if (_failed) return _TmdbFill(title: widget.title, fallback: widget.fallback);
+    return Image.network(widget.url, key: ValueKey("${widget.url}#$_attempt"), fit: BoxFit.cover, cacheWidth: 360, loadingBuilder: (c, ch, p) => p == null ? ch : const ShimmerBox(), errorBuilder: (_, __, ___) {
+      if (_attempt < 1) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) setState(() => _attempt += 1); }); return widget.fallback; }
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) setState(() => _failed = true); });
+      return _TmdbFill(title: widget.title, fallback: widget.fallback);
+    });
+  }
+}
+class _PosterFallback extends StatelessWidget {
+  final String title; final Widget fallback;
+  const _PosterFallback({required this.title, required this.fallback});
+  @override Widget build(BuildContext context) {
+    if (title.trim().isEmpty) return fallback;
+    return Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A1218), Color(0xFF14090B)])), padding: const EdgeInsets.all(10), alignment: Alignment.center, child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.movie_outlined, color: Colors.white38, size: 36), const SizedBox(height: 8), Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12))]));
+  }
+}
+
+
+final Map<String, Future<String>> _tmdbPosterCache = {};
+
+Future<String> _tmdbPosterFor(String title) {
+  return _tmdbPosterCache.putIfAbsent(title, () async {
+    try {
+      final k = await Store.tmdbKey();
+      if (k == null || k.isEmpty) return '';
+      final year = RegExp(r'\((\d{4})\)').firstMatch(title)?.group(1);
+      var q = title.replaceAll(RegExp(r'\(.*?\)|\[.*?\]'), ' ');
+      q = q.replaceAll(RegExp(r'^\s*[A-Za-z]{2,3}\s*[:\-]\s+'), '');
+      q = q.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (q.length < 2) return '';
+      final r = (await Tmdb(k).search(q))
+          .where((t) => t.posterUrl.isNotEmpty)
+          .toList();
+      if (r.isEmpty) return '';
+      if (year != null) {
+        for (final t in r) {
+          if (t.year == year) return t.posterUrl;
+        }
+      }
+      return r.first.posterUrl;
+    } catch (_) {
+      return '';
+    }
+  });
+}
+
+class _TmdbFill extends StatefulWidget {
+  final String title;
+  final Widget fallback;
+  const _TmdbFill({required this.title, required this.fallback});
+  @override
+  State<_TmdbFill> createState() => _TmdbFillState();
+}
+
+class _TmdbFillState extends State<_TmdbFill> {
+  String _url = '';
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TmdbFill o) {
+    super.didUpdateWidget(o);
+    if (o.title != widget.title) {
+      _url = '';
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final t = widget.title;
+    final u = await _tmdbPosterFor(t);
+    if (mounted && t == widget.title && u.isNotEmpty) setState(() => _url = u);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fb = _PosterFallback(title: widget.title, fallback: widget.fallback);
+    if (_url.isEmpty) return fb;
+    return Image.network(_url,
+        fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, __, ___) => fb);
+  }
+}

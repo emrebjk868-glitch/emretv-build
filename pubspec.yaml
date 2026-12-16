@@ -1,0 +1,29 @@
+name: emretv
+description: EmreTV IPTV
+publish_to: none
+version: 6.2.1+63
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.2.3
+  file_selector: ^1.0.3
+  media_kit: ^1.1.11
+  media_kit_video: ^1.2.5
+  media_kit_libs_video: ^1.0.5
+  url_launcher: ^6.3.0
+  flutter_local_notifications: ^17.2.4
+  workmanager: 0.5.2
+  cached_network_image: ^3.4.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/splash_ok.png
+    - assets/splash_yazi.png

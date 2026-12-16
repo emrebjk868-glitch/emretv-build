@@ -1,0 +1,36 @@
+name: Build APK
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+      - run: flutter create --platforms=android --org com.emre --project-name emretv .
+      - run: python3 tools/patch_android.py
+      - run: cp -r icons/* android/app/src/main/res/
+      - name: Surum numarasi
+        run: |
+          KOD=$((100000+GITHUB_RUN_NUMBER))
+          sed -i -E "s/versionCode[ =].*/versionCode = $KOD/; s/versionName[ =].*/versionName = \"6.4.$GITHUB_RUN_NUMBER\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+      - run: flutter pub get
+      - run: python3 tools/pin_by_date.py 2024-12-01
+      - run: flutter build apk --release
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mobil-latest -y --cleanup-tag || true
+          gh release create mobil-latest build/app/outputs/flutter-apk/app-release.apk --title mobil-latest --notes mobil

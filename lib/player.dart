@@ -1,0 +1,1658 @@
+import 'dart:async';
+import 'btns.dart';
+import 'dart:convert';
+import 'dart:io' show File, Directory;
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'api.dart';
+import 'store.dart';
+import 'extras.dart';
+import 'intro.dart';
+import 'title_logo.dart';
+import 'subs.dart';
+import 'exo.dart';
+
+class PlayerScreen extends StatefulWidget {
+  final String url;
+  final Item item;
+  final List<Item> queue;
+  final String Function(Item)? urlOf;
+  final String? seriesTitle;
+  const PlayerScreen(this.url, this.item,
+      {this.queue = const [], this.urlOf, this.seriesTitle, super.key});
+  @override
+  State<PlayerScreen> createState() => _PlayerState();
+}
+
+class _PlayerState extends State<PlayerScreen> {
+  static const _pipCh = MethodChannel('emretv/pip');
+  bool _inPip = false;
+  static bool _handoff = false;
+  double speed = 1.0;
+  bool introShow = false;
+  Timer? introTimer;
+  IntroInfo? introInfo;
+  bool introDone = false;
+  StreamSubscription? introSub;
+  int? nextIn;
+  Timer? nextTimer;
+  StreamSubscription? doneSub;
+
+  List<Item> _q = const [];
+  bool _noNext = false;
+
+  // Bolum listesini kaydet; liste gelmediyse kayittan bul
+  void _loadQ() {
+    _q = widget.queue;
+    if (widget.item.kind != Kind.series) return;
+    if (_q.isNotEmpty) {
+      Store.prefs.setStringList('sq_${_q.first.key}',
+          _q.map((e) => jsonEncode(e.toJson())).toList());
+      return;
+    }
+    for (final k in Store.prefs.getKeys().where((k) => k.startsWith('sq_'))) {
+      final l = (Store.prefs.getStringList(k) ?? <String>[])
+          .map((e) => Item.fromJson(jsonDecode(e)))
+          .toList();
+      if (l.any((e) => e.key == widget.item.key)) {
+        _q = l;
+        return;
+      }
+    }
+  }
+
+  Item? get nextItem {
+    final i = _q.indexWhere((e) => e.key == widget.item.key);
+    return (i >= 0 && i + 1 < _q.length) ? _q[i + 1] : null;
+  }
+
+  void skipIntro() {
+    final d = player.state.duration;
+    introDone = true;
+    var t = introInfo != null
+        ? Duration(milliseconds: introInfo!.endMs)
+        : player.state.position +
+            Duration(
+                seconds: IntroSvc.fallbackSec(widget.item, widget.seriesTitle));
+    if (d > Duration.zero && t > d) t = d;
+    player.seek(t);
+  }
+
+  void speedMenu() => showModalBottomSheet(
+      context: context,
+      builder: (c) => ListView(shrinkWrap: true, children: [
+            ListTile(
+                leading: const Icon(Icons.skip_next),
+                title: Text(introInfo != null
+                    ? 'İntro: otomatik (bulundu)'
+                    : 'Jeneriği geç süresi: ${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn'),
+                subtitle: const Text('Dokun: süreyi ayarla'),
+                onTap: () {
+                  Navigator.pop(context);
+                  introMenu();
+                }),
+            const ListTile(title: Text('Oynatma hızı')),
+            for (final v in [0.75, 1.0, 1.25, 1.5, 2.0])
+              ListTile(
+                  title: Text('${v}x'),
+                  trailing: v == speed ? const Icon(Icons.check) : null,
+                  onTap: () {
+                    Navigator.pop(c);
+                    player.setRate(v);
+                    setState(() => speed = v);
+                  }),
+          ]));
+
+  void introMenu() {
+    var v = IntroSvc.fallbackSec(widget.item, widget.seriesTitle);
+    showModalBottomSheet(
+        context: context,
+        builder: (c) => StatefulBuilder(
+            builder: (c, set) => Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Jeneriği geç süresi (bu dizi için)'),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    IconButton(
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () => set(() => v = (v - 5).clamp(5, 300))),
+                    Text('$v sn', style: const TextStyle(fontSize: 22)),
+                    IconButton(
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: () => set(() => v = (v + 5).clamp(5, 300))),
+                  ]),
+                  FilledButton(
+                      onPressed: () {
+                        IntroSvc.saveSec(widget.item, v, widget.seriesTitle);
+                        Navigator.pop(c);
+                        say('Süre: $v sn');
+                      },
+                      child: const Text('Kaydet')),
+                ]))));
+  }
+
+  int _resumeSec = 0;
+  Timer? _liveDog;
+  int _liveTry = 0;
+
+  // SD/MPEG-2 yayinda yazilim cozucu: 768x576 icin islemciye yuk degil
+  Future<void> _sdSoft() async {
+    if (_emb) return;
+    for (var i = 0; i < 10 && !closed && mounted; i++) {
+      await Future.delayed(const Duration(milliseconds: 1200));
+      try {
+        final f = '${await (player.platform as dynamic).getProperty('video-format')}'
+            .toLowerCase();
+        if (f.contains('mpeg2') || f.contains('mpeg1')) {
+          await (player.platform as dynamic).setProperty('hwdec', 'no');
+          return;
+        }
+        if (f.isNotEmpty && f != 'null') return;
+      } catch (_) {}
+    }
+  }
+
+  void _startLiveDog() {
+    var lastPos = player.state.position;
+    var still = 0;
+    var lastFrame = '';
+    _liveDog = Timer.periodic(const Duration(seconds: 3), (t) async {
+      if (closed || !mounted) {
+        t.cancel();
+        return;
+      }
+      final st = player.state;
+      if (!st.playing && !st.buffering) {
+        still = 0;
+        lastPos = st.position;
+        return;
+      }
+      var frame = '';
+      try {
+        frame =
+            '${await (player.platform as dynamic).getProperty('estimated-frame-number')}';
+      } catch (_) {}
+      final stuck =
+          st.position == lastPos || (frame.isNotEmpty && frame == lastFrame);
+      lastFrame = frame;
+      if (stuck) {
+        still++;
+      } else {
+        still = 0;
+        lastPos = st.position;
+      }
+      if (still >= 2) {
+        still = 0;
+        say('Yayın yeniden bağlanıyor...');
+        _liveTry++;
+        try {
+          await player.open(Media(widget.url));
+        } catch (_) {}
+      }
+    });
+  }
+
+  Future<void> findIntro() async {
+    final info = await IntroSvc.lookup(
+        widget.item, player.state.duration.inSeconds, widget.seriesTitle);
+    if (closed || !mounted) return;
+    introTimer?.cancel();
+    if (info != null) introInfo = info;
+    // Bilgi yoksa ilk 3 dk "Jeneriği geç" (ayarlı süre, varsayılan 85 sn)
+    introSub = player.stream.position.listen((p) {
+      final s = p.inMilliseconds;
+      final resuming = _resumeSec > 10 && s < (_resumeSec - 5) * 1000;
+      final show = !introDone &&
+          !resuming &&
+          (info != null
+              ? s >= info.startMs - 3000 && s < info.endMs - 1000
+              : (_resumeSec > 10 ? false : s < 180000));
+      if (show != introShow && mounted) setState(() => introShow = show);
+    });
+  }
+
+  void onDone() {
+    if (live || closed || _noNext || nextTimer != null) return;
+    if (nextItem == null) return;
+    setState(() => nextIn = 10);
+    nextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || !player.state.playing && !player.state.completed) return;
+      final n = (nextIn ?? 1) - 1;
+      if (n <= 0) {
+        goNext();
+      } else {
+        setState(() => nextIn = n);
+      }
+    });
+  }
+
+  void cancelNext() {
+    _noNext = true;
+    nextTimer?.cancel();
+    nextTimer = null;
+    setState(() => nextIn = null);
+  }
+
+  void goNext() {
+    final n = nextItem;
+    nextTimer?.cancel();
+    nextTimer = null;
+    if (n == null || !mounted) return;
+    _noNext = true;
+    Store.setPosition(widget.item, 0);
+    _handoff = true;
+    final url = widget.urlOf?.call(n) ??
+        widget.url.replaceFirst(RegExp(r'[^/]+$'), '${n.id}.${n.ext}');
+    Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+            builder: (_) => PlayerScreen(url, n,
+                seriesTitle: widget.seriesTitle,
+                queue: _q,
+                urlOf: widget.urlOf)));
+  }
+
+  Widget _nextPill() => GestureDetector(
+      onTap: goNext,
+      child: Container(
+          width: 270,
+          height: 50,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+              color: const Color(0xE0140609),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: const Color(0xFFFF5A4D), width: 2)),
+          child: Stack(fit: StackFit.expand, children: [
+            TweenAnimationBuilder<double>(
+                tween: Tween(end: (11 - (nextIn ?? 10)) / 10),
+                duration: const Duration(seconds: 1),
+                builder: (c, v, _) => FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: v.clamp(0.0, 1.0),
+                    child: const DecoratedBox(
+                        decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0xFFFF5A4D), Color(0xFFC40012)]))))),
+            const Center(
+                child: Text('▶  Sonraki bölüm',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700))),
+          ])));
+
+  void _resetHudTimer() {
+    _hudHideTimer?.cancel();
+    if (!_showControls && mounted) {
+      setState(() { _showControls = true; _showControls = true; });
+    }
+    _hudHideTimer = Timer(const Duration(seconds: 8), () {
+      if (!mounted) return;
+      if (player.state.playing && _showControls) {
+        setState(() { _showControls = false; _showControls = false; });
+      }
+    });
+  }
+
+  void _beginSeekRepeat(int stepSec) {
+    _resetHudTimer();
+    _seekHoldTimer?.cancel();
+    _seekHoldTimer = Timer.periodic(const Duration(milliseconds: 680), (_) {
+      if (!mounted) return;
+      final pos = player.state.position;
+      final dur = player.state.duration;
+      var next = pos + Duration(seconds: stepSec);
+      if (next < Duration.zero) next = Duration.zero;
+      if (dur > Duration.zero && next > dur) next = dur;
+      player.seek(next);
+    });
+  }
+
+  void _endSeekRepeat() {
+    _seekHoldTimer?.cancel();
+    _seekHoldTimer = null;
+  }
+
+  Timer? _hudHideTimer;
+  Timer? _seekHoldTimer;
+  bool _showControls = false;
+
+  String? _tapMsg;
+  bool _tapRight = true;
+  int _tapAcc = 0, _lastTapMs = 0;
+  Offset _lastTapPos = Offset.zero;
+  Timer? _tapMsgT;
+
+  // Cift dokunus: sol/sag yarida 10 sn geri/ileri (yalnizca mobil)
+  void _tapWatch(PointerDownEvent e) {
+    if (live) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final near = (e.position - _lastTapPos).distance < 80;
+    if (now - _lastTapMs < 320 && near) {
+      final w = MediaQuery.of(context).size.width;
+      final right = e.position.dx > w / 2;
+      final dur = player.state.duration;
+      var t = player.state.position + Duration(seconds: right ? 10 : -10);
+      if (t < Duration.zero) t = Duration.zero;
+      if (dur > Duration.zero && t > dur) t = dur;
+      player.seek(t);
+      if (_tapMsg == null || _tapRight != right) _tapAcc = 0;
+      _tapAcc += 10;
+      _tapMsgT?.cancel();
+      setState(() {
+        _tapRight = right;
+        _tapMsg = '${right ? '+' : '-'}$_tapAcc sn';
+      });
+      _tapMsgT = Timer(const Duration(milliseconds: 800), () {
+        if (mounted) setState(() => _tapMsg = null);
+      });
+      _lastTapMs = 0;
+    } else {
+      _lastTapMs = now;
+      _lastTapPos = e.position;
+    }
+  }
+
+  void _armHudAutoHide() {
+    _hudHideTimer?.cancel();
+    if (!_showControls && mounted) setState(() => _showControls = true);
+    _hudHideTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      if ((player.state.playing || player.state.position == Duration.zero) && _showControls) {
+        setState(() => _showControls = false);
+      }
+    });
+  }
+
+  void _startHoldSeek(int secondsStep) {
+    _armHudAutoHide();
+    _seekHoldTimer?.cancel();
+    _seekHoldTimer = Timer.periodic(const Duration(milliseconds: 620), (_) {
+      if (!mounted) return;
+      final cur = player.state.position;
+      final dur = player.state.duration;
+      var target = cur + Duration(seconds: secondsStep);
+      if (target < Duration.zero) target = Duration.zero;
+      if (dur > Duration.zero && target > dur) target = dur;
+      player.seek(target);
+    });
+  }
+
+  void _stopHoldSeek() {
+    _seekHoldTimer?.cancel();
+    _seekHoldTimer = null;
+  }
+
+  late final dynamic player = (UiX.tv && exoOn())
+      ? ExoPlayer(live: live)
+      : Player(
+          configuration: PlayerConfiguration(
+              bufferSize: UiX.tv ? 64 * 1024 * 1024 : 32 * 1024 * 1024));
+  bool get _emb =>
+      player is ExoPlayer ||
+      (UiX.tv &&
+          (live
+              ? (Store.prefs.getBool('tv_embed_live') ?? true)
+              : (Store.prefs.getBool('tv_embed') ?? true)));
+  late final controller = VideoController(
+    player,
+    configuration: VideoControllerConfiguration(
+      enableHardwareAcceleration: true,
+      vo: _emb ? 'mediacodec_embed' : null,
+      hwdec: _emb ? 'mediacodec' : null,
+    ),
+  );
+  StreamSubscription? sub, qualitySub;
+  Timer? qualityTimer, sleepTimer;
+  int _rep = 0;
+  int _seekAcc = 0;
+  Timer? _seekAccT;
+  void _tvSeek(int dir, int rep) {
+    if (live) return;
+    final step = rep < 3 ? 10 : rep < 8 ? 30 : rep < 16 ? 60 : 120;
+    final dur = player.state.duration;
+    var t = player.state.position + Duration(seconds: dir * step);
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    player.seek(t);
+    _seekAccT?.cancel();
+    setState(() {
+      _seekAcc = (_seekAcc == 0 || (_seekAcc > 0) != (dir > 0))
+          ? dir * step
+          : _seekAcc + dir * step;
+    });
+    _seekAccT = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _seekAcc = 0);
+    });
+    _armHudAutoHide();
+  }
+
+  late final bool Function(KeyEvent) _tvKey = (e) {
+    if (!UiX.tv || !mounted) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    if (e is KeyUpEvent) {
+      _rep = 0;
+      return false;
+    }
+    final k = e.logicalKey;
+    final isRep = e is KeyRepeatEvent;
+    if (isRep) {
+      _rep++;
+    } else {
+      _rep = 0;
+    }
+    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) {
+      _tvSeek(1, _rep);
+      return true;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
+      _tvSeek(-1, _rep);
+      return true;
+    }
+    if (isRep) return true;
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.mediaPlayPause) {
+      if (nextIn != null) { goNext(); return true; }
+      if (!live && introShow) { skipIntro(); setState(() => introShow = false); return true; }
+      player.playOrPause();
+      _armHudAutoHide();
+      return true;
+    }
+    if (k == LogicalKeyboardKey.mediaPlay) { player.play(); _armHudAutoHide(); return true; }
+    if (k == LogicalKeyboardKey.mediaPause) { player.pause(); _armHudAutoHide(); return true; }
+    if (k == LogicalKeyboardKey.mediaTrackNext && nextItem != null) { goNext(); return true; }
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.contextMenu ||
+        k == LogicalKeyboardKey.info) {
+      _armHudAutoHide();
+      _tvOptions();
+      return true;
+    }
+    if (k == LogicalKeyboardKey.arrowDown) {
+      _armHudAutoHide();
+      return true;
+    }
+    return false;
+  };
+
+  void _tvOptions({bool focusPic = false}) {
+    showModalBottomSheet(
+        context: context,
+        backgroundColor: const Color(0xFF14141C),
+        builder: (c) => FocusScope(
+            autofocus: true,
+            child: ListView(shrinkWrap: true, children: [
+              ListTile(autofocus: !focusPic, leading: const Icon(Icons.speed), title: Text('Hız: ${speed}x'),
+                  onTap: () { Navigator.pop(c); speedMenu(); }),
+              ListTile(leading: const Icon(Icons.aspect_ratio), title: Text('Görüntü: ${fitNames[fit]}'),
+                  onTap: () { Navigator.pop(c); nextFit(); }),
+              ListTile(autofocus: focusPic, leading: const Icon(Icons.palette),
+                  title: Text('Renk canlılığı: ${tvPicNames[pic]}'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    nextPic();
+                    Future.delayed(const Duration(milliseconds: 200), () {
+                      if (mounted) _tvOptions(focusPic: true);
+                    });
+                  }),
+              ListTile(leading: const Icon(Icons.subtitles), title: const Text('Ses / Altyazı'),
+                  onTap: () { Navigator.pop(c); tracks(); }),
+              if (!live)
+                ListTile(leading: const Icon(Icons.skip_next), title: Text('+${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn atla'),
+                    onTap: () { Navigator.pop(c); skipIntro(); }),
+              ListTile(leading: const Icon(Icons.bedtime), title: const Text('Uyku zamanlayıcısı'),
+                  onTap: () { Navigator.pop(c); sleepMenu(); }),
+            ])));
+  }
+
+  String quality = '';
+  bool showQuality = false;
+  bool ready = false, closed = false;
+
+  static const fits = [BoxFit.contain, BoxFit.cover, BoxFit.fill, BoxFit.contain, BoxFit.contain];
+  static const fitNames = ['Sığdır', 'Kapla', 'Uzat', 'Yakınlaştır 1.15x', 'Yakınlaştır 1.33x'];
+  int fit = (Store.prefs.getInt('fit') ?? 1).clamp(0, 2).toInt();
+  int pic = tvPicGet();
+
+  int mobPic = (Store.prefs.getInt('mob_pic') ?? -1).clamp(-1, 3).toInt();
+
+  Future<void> _mobPicApply() async {
+    try {
+      final dynamic p = player.platform;
+      if (p == null) return;
+      final List<String> v =
+          mobPic < 0 ? const ['0', '0', '0', '0'] : _tvPicVals[mobPic];
+      const keys = ['saturation', 'contrast', 'brightness', 'gamma'];
+      for (var i = 0; i < keys.length; i++) {
+        try {
+          await p.setProperty(keys[i], v[i]);
+        } catch (_) {}
+      }
+      try {
+        await p.setProperty(
+            'glsl-shaders', mobPic == 3 ? await _tvShaderPath() : '');
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  void nextMobPic() {
+    setState(() => mobPic = mobPic >= 3 ? -1 : mobPic + 1);
+    Store.prefs.setInt('mob_pic', mobPic);
+    _mobPicApply();
+    say('Renk: ${mobPic < 0 ? "Orijinal" : tvPicNames[mobPic]}');
+  }
+
+  void nextPic() {
+    setState(() => pic = (pic + 1) % tvPicNames.length);
+    Store.prefs.setInt('tv_pic', pic);
+    tvApplyPic(player, pic, live);
+  }
+
+  bool get live => widget.item.kind == Kind.live;
+
+  void say(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                  width: 26,
+                  height: 26,
+                  decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFF5A4D), Color(0xFFC40012)])),
+                  child: Icon(
+                      m.contains('devam')
+                          ? Icons.play_arrow_rounded
+                          : Icons.check_rounded,
+                      color: Colors.white,
+                      size: 18)),
+              const SizedBox(width: 10),
+              Flexible(child: Text(m)),
+            ]),
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                bottom: MediaQuery.of(context).size.height - 100)));
+  }
+
+  void watchQuality() {
+    var shown = false;
+    qualitySub = player.stream.height.listen((h) {
+      if (shown || h == null || h <= 0 || !mounted) return;
+      shown = true;
+      setState(() {
+        quality = (player.state.width ?? 0) > 0 ? '${player.state.width}x$h' : '${h}p';
+        showQuality = true;
+      });
+      qualityTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => showQuality = false);
+      });
+    });
+  }
+
+  Future<void> _tunePlayerQuality() async {
+    if (_emb) {
+      try {
+        final dynamic p = player.platform;
+        for (final kv in const [
+          ['cache', 'yes'],
+          ['demuxer-max-bytes', '160MiB'],
+          ['demuxer-readahead-secs', '25'],
+          ['network-timeout', '20'],
+        ]) {
+          try {
+            await p.setProperty(kv[0], kv[1]);
+          } catch (_) {}
+        }
+      } catch (_) {}
+      return;
+    }
+    try {
+      final dynamic p = player.platform;
+      if (p != null) {
+        final props = UiX.tv
+            ? const [
+                ['hwdec', 'mediacodec,mediacodec-copy'],
+                ['hwdec-codecs', 'h264,hevc,vp9,vp8,av1,mpeg4'],
+                ['profile', 'fast'],
+                ['scale', 'spline36'],
+                ['cscale', 'bilinear'],
+                ['dscale', 'mitchell'],
+                ['deband', 'no'],
+                ['video-sync', 'audio'],
+                ['interpolation', 'no'],
+                ['cache', 'yes'],
+                ['demuxer-max-bytes', '160MiB'],
+                ['demuxer-max-back-bytes', '24MiB'],
+                ['demuxer-readahead-secs', '25'],
+                ['cache-pause-wait', '4'],
+                ['framedrop', 'vo'],
+                ['network-timeout', '20'],
+              ]
+            : live
+            ? const [
+                ['hwdec', 'mediacodec'],
+                ['profile', 'gpu-hq'],
+                ['scale', 'spline36'],
+                ['cscale', 'spline36'],
+                ['dscale', 'catmull_rom'],
+                ['deband', 'yes'],
+                ['interpolation', 'no'],
+                ['video-sync', 'audio'],
+                ['cache', 'yes'],
+                ['demuxer-max-bytes', '32MiB'],
+                ['demuxer-readahead-secs', '5'],
+              ]
+            : const [
+                ['hwdec', 'auto-safe'],
+                ['profile', 'gpu-hq'],
+                ['scale', 'spline36'],
+                ['cscale', 'spline36'],
+                ['dscale', 'catmull_rom'],
+                ['deband', 'yes'],
+                ['video-sync', 'display-resample'],
+                ['interpolation', 'no'],
+                ['cache', 'yes'],
+                ['demuxer-max-bytes', '96MiB'],
+                ['demuxer-readahead-secs', '20'],
+                ['network-timeout', '20'],
+              ];
+        for (final kv in props) {
+          try {
+            await p.setProperty(kv[0], kv[1]);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    if (UiX.tv) {
+      if (live) {
+        try {
+          await (player.platform as dynamic).setProperty('profile', 'fast');
+        } catch (_) {}
+      }
+      await tvApplyPic(player, pic, live);
+      _tv4k();
+      if (!live) {
+        player.stream.height.listen((h) async {
+          if (h == null || h < 1500) return;
+          for (final kv in const [
+            ['scale', 'bilinear'],
+            ['cscale', 'bilinear'],
+            ['dscale', 'bilinear'],
+            ['deband', 'no'],
+          ]) {
+            try {
+              await (player.platform as dynamic).setProperty(kv[0], kv[1]);
+            } catch (_) {}
+          }
+        });
+      }
+    }
+  }
+
+  bool _copyMode = false;
+
+  // TV: 4K yayinlarda (HDR renk solgunlugu) uyumlu cozucu moduna gec.
+  // Sadece 4K'da devreye girer, diger kanallara dokunmaz.
+  void _tv4k() {
+    player.stream.height.listen((h) async {
+      if (h == null) return;
+      if (_emb) return;
+      final dynamic p = player.platform;
+      if (p == null) return;
+      try {
+        if (h < 1500) {
+          if (_copyMode) {
+            _copyMode = false;
+            await p.setProperty('hwdec', 'mediacodec,mediacodec-copy');
+          }
+          return;
+        }
+        if (_copyMode) return;
+        var g = '';
+        try {
+          g = '${await p.getProperty('video-params/gamma')}'.toLowerCase();
+        } catch (_) {}
+        if (g == 'bt.1886' || g == 'srgb') return;
+        _copyMode = true;
+        await p.setProperty('hwdec', 'mediacodec-copy');
+        await p.setProperty('tone-mapping', 'bt.2390');
+        await p.setProperty('hdr-compute-peak', 'no');
+        for (final k in const ['gpu-pbo', 'opengl-pbo']) {
+          try {
+            await p.setProperty(k, 'yes');
+          } catch (_) {}
+        }
+        say('4K uyumlu mod ${g.isEmpty ? "" : "($g)"}');
+        Future.delayed(const Duration(seconds: 20), () async {
+          Future<String> q(String key) async {
+            try {
+              return '${await p.getProperty(key)}';
+            } catch (_) {
+              return '?';
+            }
+          }
+
+          final f = await q('container-fps');
+          final d = await q('decoder-frame-drop-count');
+          final o = await q('frame-drop-count');
+          say('4K: $f kare/sn, atlanan: kod $d / goruntu $o');
+        });
+      } catch (_) {}
+    });
+  }
+
+  void setSleep(int m) {
+    sleepTimer?.cancel();
+    if (m == 0) {
+      say('Uyku zamanlayıcısı kapalı');
+      return;
+    }
+    sleepTimer = Timer(Duration(minutes: m), () {
+      if (!mounted) return;
+      player.pause();
+      Navigator.pop(context);
+    });
+    say('$m dakika sonra kapanacak');
+  }
+
+  void sleepMenu() => showModalBottomSheet(
+      context: context,
+      builder: (c) => ListView(shrinkWrap: true, children: [
+            const ListTile(title: Text('Uyku zamanlayıcısı')),
+            for (final m in [15, 30, 60, 90])
+              ListTile(
+                  title: Text('$m dakika sonra kapat'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    setSleep(m);
+                  }),
+            ListTile(
+                title: const Text('Kapat'),
+                onTap: () {
+                  Navigator.pop(c);
+                  setSleep(0);
+                }),
+          ]));
+
+  bool _fitDone = false;
+  Future<void> _applyFit() async {
+    try {
+      final p = player.platform as dynamic;
+      await p.setProperty('panscan', fit == 1 ? '1.0' : '0.0');
+      await p.setProperty('keepaspect', fit == 2 ? 'no' : 'yes');
+      await p.setProperty('video-zoom', fit == 3 ? '0.2016' : fit == 4 ? '0.4150' : '0');
+    } catch (_) {}
+  }
+
+  void nextFit() {
+    setState(() => fit = (fit + 1) % fits.length);
+    _applyFit();
+    Store.prefs.setInt('fit', fit);
+    say('${fitNames[fit]}  ${player.state.width}x${player.state.height}');
+  }
+
+  void persist() {
+    final p = player.state.position.inSeconds;
+    final total = player.state.duration.inSeconds;
+    if (!ready || live || p <= 0) return;
+    Extras.setDuration(widget.item, total);
+    Store.setPosition(widget.item, total > 0 && p > total * 0.92 ? 0 : p, total);
+    // Bolum bittiyse "devam" listesinde sonraki bolum one gelsin
+    final n = nextItem;
+    if (total > 0 && p > total * 0.92 && n != null) {
+      Store.setPosition(n, Store.position(n));
+    }
+  }
+
+  bool _trIcerik() {
+    final t =
+        '${widget.item.name} ${widget.item.title} ${widget.seriesTitle ?? ''}';
+    return RegExp(r'[ğĞıİşŞ]|türk|yerli', caseSensitive: false).hasMatch(t);
+  }
+
+  Future<bool> _altyaziSor() async {
+    if (!mounted || closed) return false;
+    final r = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+                title: const Text('Altyazı indirilsin mi?'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Evet')),
+                  TextButton(
+                      autofocus: true,
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('Hayır')),
+                ]));
+    return r == true;
+  }
+
+  Future<void> autoSub([bool force = false]) async {
+    try {
+      if (!force) {
+        if (RegExp('dublaj', caseSensitive: false)
+            .hasMatch(widget.item.name)) return;
+        await Future.delayed(const Duration(seconds: 4));
+        if (closed || !mounted) return;
+        if (player.state.tracks.subtitle.length > 2) return;
+        if (_trIcerik()) return;
+        if (!await _altyaziSor()) return;
+      }
+      if ((Subs.key ?? '').isEmpty) {
+        if (force) say('Önce Subdl anahtarını gir');
+        return;
+      }
+      var t = await Subs.cached(widget.item) ??
+          await Subs.fetch(widget.item, widget.seriesTitle);
+      if (t == null && (Subs.gkey ?? '').isNotEmpty) {
+        say('Türkçe yok, İngilizce çevriliyor...');
+        t = await Subs.translated(widget.item, widget.seriesTitle, say);
+        say('Çeviri bitti, altyazı açılıyor...');
+      }
+      if (closed || !mounted) return;
+      if (t == null) {
+        say('Yok: ${Subs.dbg}');
+        return;
+      }
+      await player.setSubtitleTrack(SubtitleTrack.data(Subs.clean(t)));
+      say('Türkçe altyazı yüklendi (${t.length} bayt)');
+    } catch (e) {
+      say('Altyazı hatası: ${'$e'.split(', uri').first}');
+    }
+  }
+
+  Future<void> loadSubtitle() async {
+    final f = await openFile();
+    if (f == null || closed) return;
+    final bytes = await f.readAsBytes();
+    String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      text = latin1
+          .decode(bytes)
+          .replaceAll('ð', 'ğ')
+          .replaceAll('þ', 'ş')
+          .replaceAll('ý', 'ı')
+          .replaceAll('Ð', 'Ğ')
+          .replaceAll('Þ', 'Ş')
+          .replaceAll('Ý', 'İ');
+    }
+    await player.setSubtitleTrack(SubtitleTrack.data(text));
+    say('Altyazı yüklendi');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _pipCh.setMethodCallHandler((c) async {
+        if (c.method == 'pip' && mounted) {
+          setState(() => _inPip = c.arguments == true);
+        }
+      });
+      if (!UiX.tv) _pipCh.invokeMethod('arm', true).catchError((_) {});
+    } catch (_) {}
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight
+    ]);
+    HardwareKeyboard.instance.addHandler(_tvKey);
+    tvReg(player);
+    watchQuality();
+    start();
+  }
+
+  Future<void> start() async {
+    _loadQ();
+    if (live) Store.setLastLive(widget.item);
+    final saved = live ? 0 : Store.position(widget.item);
+    _resumeSec = saved;
+    await _tunePlayerQuality();
+    var tvStart = false;
+    if (UiX.tv && saved > 10) {
+      try {
+        await (player.platform as dynamic).setProperty('start', '$saved');
+        tvStart = true;
+      } catch (_) {}
+    }
+    if (live) {
+      try {
+        await (player.platform as dynamic).setProperty('stream-lavf-o',
+            'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5');
+      } catch (_) {}
+    }
+    await player.open(Media(widget.url));
+    if (live) {
+      _startLiveDog();
+    }
+    if (tvStart) {
+      say('Kaldığın yerden devam ediliyor');
+      Future.delayed(const Duration(seconds: 8), () async {
+        if (closed || !mounted) return;
+        if (player.state.position.inSeconds < saved - 30) {
+          await player.seek(Duration(seconds: saved));
+        }
+      });
+    }
+    if (saved > 10 && !tvStart) {
+      for (var i = 0; i < 100; i++) {
+        if (closed) return;
+        if (player.state.duration.inSeconds > saved &&
+            player.state.position > Duration.zero) break;
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      if (closed || player.state.duration.inSeconds <= saved) return;
+      await player.seek(Duration(seconds: saved));
+      await Future.delayed(const Duration(seconds: 6));
+      if (closed) return;
+      if (player.state.position.inSeconds < saved - 30) {
+        await player.seek(Duration(seconds: saved));
+      }
+      say('Kaldığın yerden devam ediliyor');
+    }
+    if (closed) return;
+    if (!live) findIntro();
+    if (!live) autoSub();
+    if (!live && saved <= 10) {
+      setState(() => introShow = true);
+      introTimer = Timer(const Duration(seconds: 12), () {
+        if (mounted) setState(() => introShow = false);
+      });
+    }
+    ready = true;
+    if (!live) doneSub = player.stream.completed.listen((c) {
+      if (c) onDone();
+    });
+    if (!live) {
+      var last = 0;
+      sub = player.stream.position.listen((p) {
+        final d = player.state.duration.inSeconds;
+        if (d > 300 && p.inSeconds >= d - 30) onDone();
+        if ((p.inSeconds - last).abs() < 5) return;
+        last = p.inSeconds;
+        persist();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _hudHideTimer?.cancel();
+    _seekHoldTimer?.cancel();
+    _seekAccT?.cancel();
+    persist();
+    try {
+      _pipCh.invokeMethod('arm', false).catchError((_) {});
+      _pipCh.setMethodCallHandler(null);
+    } catch (_) {}
+    closed = true;
+    sub?.cancel();
+    introSub?.cancel();
+    qualitySub?.cancel();
+    qualityTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_tvKey);
+    _liveDog?.cancel();
+    sleepTimer?.cancel();
+    tvUnreg(player);
+    player.dispose();
+    nextTimer?.cancel();
+    introTimer?.cancel();
+    doneSub?.cancel();
+    _tapMsgT?.cancel();
+    final h = _handoff;
+    _handoff = false;
+    if (!h) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setPreferredOrientations([]);
+    }
+    super.dispose();
+  }
+
+  void tracks() {
+    final t = player.state.tracks;
+    String label(String id, String? title, String? lang) =>
+        id == 'no' ? 'Kapalı' : id == 'auto' ? 'Otomatik' : title ?? lang ?? id;
+    showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.95),
+        builder: (c) => ListView(children: [
+              ListTile(
+                  leading: const Icon(Icons.folder_open),
+                  title: const Text('Telefondan altyazı dosyası yükle (.srt)'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    loadSubtitle();
+                  }),
+              ListTile(
+                  leading: const Icon(Icons.auto_awesome),
+                  title: const Text('Türkçe altyazıyı otomatik bul'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    autoSub(true);
+                  }),
+              ListTile(
+                  leading: const Icon(Icons.text_fields),
+                  title: const Text('Altyazı ayarları (punto, renk)'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    SubStyle.menu(context, UiX.tv, () => setState(() {}));
+                  }),
+              ListTile(
+                  leading: const Icon(Icons.key),
+                  title: const Text('Subdl API anahtarı'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    SubStyle.keyDialog(context);
+                  }),
+              ListTile(
+                  leading: const Icon(Icons.translate),
+                  title: const Text('Groq API anahtarı (çeviri)'),
+                  onTap: () {
+                    Navigator.pop(c);
+                    SubStyle.keyDialog(context, 'groq_key', 'Groq API anahtarı');
+                  }),
+              if (t.subtitle.length <= 2)
+                const ListTile(subtitle: Text('Bu yayında gömülü altyazı yok')),
+              const ListTile(title: Text('SES')),
+              for (final a in t.audio)
+                ListTile(
+                    title: Text(label(a.id, a.title, a.language)),
+                    onTap: () {
+                      player.setAudioTrack(a);
+                      Navigator.pop(c);
+                    }),
+              const ListTile(title: Text('ALTYAZI')),
+              for (final s in t.subtitle)
+                ListTile(
+                    title: Text(label(s.id, s.title, s.language)),
+                    onTap: () {
+                      player.setSubtitleTrack(s);
+                      Navigator.pop(c);
+                    }),
+            ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = MaterialVideoControlsThemeData(
+      displaySeekBar: !UiX.mobile,
+      seekOnDoubleTap: !live && !UiX.mobile,
+      volumeGesture: true,
+      brightnessGesture: true,
+      seekGesture: !live,
+      topButtonBar: [
+        MaterialCustomButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.pop(this.context)),
+        Expanded(
+            child: Text(widget.item.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white))),
+        MaterialCustomButton(
+            icon: const Icon(Icons.bedtime), onPressed: sleepMenu),
+        MaterialCustomButton(
+            icon: const Icon(Icons.speed), onPressed: speedMenu),
+        MaterialCustomButton(
+            icon: const Icon(Icons.aspect_ratio), onPressed: nextFit),
+        MaterialCustomButton(
+            icon: const Icon(Icons.palette), onPressed: nextMobPic),
+        MaterialCustomButton(
+            icon: const Icon(Icons.subtitles), onPressed: tracks),
+      ],
+      bottomButtonBar: [
+        if (live)
+          const Text('● CANLI', style: TextStyle(color: Colors.redAccent))
+        else if (!UiX.mobile)
+          const MaterialPositionIndicator(),
+      ],
+    );
+
+    if (!_fitDone) {
+      _fitDone = true;
+      Future.microtask(_applyFit);
+      if (!UiX.tv) {
+        _tv4k();
+        _mobPicApply();
+        if (live) {
+          Future.delayed(const Duration(seconds: 20), () async {
+            if ((player.state.height ?? 0) >= 1500) return;
+            try {
+              final dynamic pp = player.platform;
+              Future<String> q(String key) async {
+                try {
+                  return '${await pp.getProperty(key)}';
+                } catch (_) {
+                  return '?';
+                }
+              }
+
+              final f = await q('container-fps');
+              final d = await q('decoder-frame-drop-count');
+              final o = await q('frame-drop-count');
+              say('Canlı: $f kare/sn, atlanan: kod $d / goruntu $o');
+            } catch (_) {}
+          });
+        }
+      }
+    }
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: MaterialVideoControlsTheme(
+        normal: bar,
+        fullscreen: bar,
+        child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (e) {
+              _armHudAutoHide();
+              if (UiX.mobile) _tapWatch(e);
+            },
+            child: Stack(
+          children: [
+            Positioned.fill(
+              child: player is! Player
+                  ? ExoView(
+                      key: ValueKey(fit),
+                      player: player,
+                      fit: fits[fit],
+                      subStyle: SubStyle.cfg(UiX.tv).style)
+                  : Video(
+                key: ValueKey(fit),
+                controller: controller,
+                fit: fits[fit],
+                filterQuality: FilterQuality.medium,
+                subtitleViewConfiguration: SubStyle.cfg(UiX.tv),
+                controls: (UiX.tv || _inPip) ? NoVideoControls : AdaptiveVideoControls,
+              ),
+            ),
+            if (!live) Positioned.fill( child: TitleLogoLoading(
+                      player: player,
+                      title: widget.seriesTitle ?? widget.item.title,
+                      series: widget.item.kind == Kind.series,
+                      dubbed: RegExp(r'dublaj', caseSensitive: false)
+                          .hasMatch(widget.item.name),
+                      onBack: () => Navigator.pop(context))),
+            Positioned(
+              left: 16,
+              top: 64,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: showQuality ? 1 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      quality,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+                child: IgnorePointer(
+                    ignoring: !_showControls,
+                    child: AnimatedOpacity(
+                        opacity: _showControls ? 1 : 0,
+                        duration: const Duration(milliseconds: 650),
+                        child: Stack(children: [
+                          if (UiX.tv)
+                            _TvBar(player: player, live: live, title: widget.item.name, seekAcc: _seekAcc)
+                          else
+                          _TvHudOverlay(
+                            player: player,
+                            live: live,
+                            onToggleFit: nextFit,
+                            onTracks: tracks,
+                            onSleep: sleepMenu,
+                            onSpeed: speedMenu,
+                            onSkip: skipIntro,
+                            speed: speed,
+                          ),
+                        ])))),
+            if (_tapMsg != null)
+              Positioned.fill(
+                  child: IgnorePointer(
+                      child: Align(
+                          alignment: _tapRight
+                              ? const Alignment(0.7, 0)
+                              : const Alignment(-0.7, 0),
+                          child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 10),
+                              decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(30)),
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                        _tapRight
+                                            ? Icons.fast_forward
+                                            : Icons.fast_rewind,
+                                        color: Colors.white),
+                                    const SizedBox(width: 6),
+                                    Text(_tapMsg!,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16)),
+                                  ]))))),
+            if (!live && introShow && nextIn == null)
+              Positioned(
+                  right: 20,
+                  bottom: _showControls ? 130 : 28,
+                  child: lampBtn(onPressed: () {
+                        skipIntro();
+                        setState(() => introShow = false);
+                      }, label: Text(introInfo != null ? 'İntroyu atla (OK)' : 'Jeneriği geç (OK)'))),
+            if (nextIn != null)
+              Positioned(
+                  right: 20,
+                  bottom: _showControls ? 130 : 28,
+                  child: PopScope(
+                      canPop: false,
+                      onPopInvoked: (did) {
+                        if (!did) cancelNext();
+                      },
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (!UiX.tv)
+                          TextButton(
+                              onPressed: cancelNext, child: const Text('İptal')),
+                        _nextPill(),
+                      ]))),
+          ],
+        ),
+      )),
+    );
+  }
+}
+
+class _TvHudOverlay extends StatelessWidget {
+  final dynamic player;
+  final bool live;
+  final VoidCallback onToggleFit;
+  final VoidCallback onTracks;
+  final VoidCallback onSleep, onSpeed, onSkip;
+  final double speed;
+  const _TvHudOverlay({
+    required this.onSpeed,
+    required this.onSkip,
+    required this.speed,
+    required this.player,
+    required this.live,
+    required this.onToggleFit,
+    required this.onTracks,
+    required this.onSleep,
+  });
+
+  String _fmt(Duration d) {
+    final totalSec = d.inSeconds < 0 ? 0 : d.inSeconds;
+    final h = totalSec ~/ 3600;
+    final m = (totalSec % 3600) ~/ 60;
+    final s = totalSec % 60;
+    if (h > 0) {
+      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    }
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 14,
+      child: StreamBuilder<bool>(
+        stream: player.stream.playing,
+        initialData: player.state.playing,
+        builder: (context, playSnap) {
+          final playing = playSnap.data ?? player.state.playing;
+          return StreamBuilder<Duration>(
+            stream: player.stream.position,
+            initialData: player.state.position,
+            builder: (context, posSnap) {
+              final pos = posSnap.data ?? player.state.position;
+              return StreamBuilder<Duration>(
+                stream: player.stream.duration,
+                initialData: player.state.duration,
+                builder: (context, durSnap) {
+                  final dur = durSnap.data ?? player.state.duration;
+                  final maxMs = dur.inMilliseconds > 0
+                      ? dur.inMilliseconds.toDouble()
+                      : 1.0;
+                  final curMs = pos.inMilliseconds
+                      .clamp(
+                        0,
+                        dur.inMilliseconds > 0
+                            ? dur.inMilliseconds
+                            : pos.inMilliseconds,
+                      )
+                      .toDouble();
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 8),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xE0140609), Color(0xE0260A10)]),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0x40FF3B30)),
+        boxShadow: const [BoxShadow(color: Color(0x33E50914), blurRadius: 18)],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!live)
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 3,
+                              activeTrackColor: const Color(0xFFE53935),
+                              inactiveTrackColor: Colors.white24,
+                              thumbColor: Colors.white,
+                              thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6.5),
+          overlayColor: const Color(0x33E50914),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                            ),
+                            child: Slider(
+                              value: curMs.clamp(0.0, maxMs),
+                              max: maxMs,
+                              onChanged: (v) => player
+                                  .seek(Duration(milliseconds: v.round())),
+                            ),
+                          ),
+                        Row(
+                          children: [
+                            IconButton(
+                              tooltip: playing ? 'Duraklat' : 'Oynat',
+                              iconSize: 30,
+                              color: Colors.white,
+                              icon: Icon(playing
+                                  ? Icons.pause_circle_filled
+                                  : Icons.play_circle_filled),
+                              onPressed: () => player.playOrPause(),
+                            ),
+                            const SizedBox(width: 6),
+                            if (live)
+                              const Text('● CANLI',
+                                  style: TextStyle(
+                                      color: Colors.redAccent,
+                                      fontWeight: FontWeight.bold))
+                            else
+                              Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: _fmt(pos),
+                  style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w700)),
+              TextSpan(
+                  text: ' / ${_fmt(dur)}',
+                  style: const TextStyle(color: Colors.white54)),
+            ]),
+            style: const TextStyle(fontSize: 13)),
+                            const Spacer(),
+                            TextButton(
+              style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFFF6A5E),
+                  backgroundColor: const Color(0x1FFF3B30),
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(46, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 12)),
+              onPressed: onSpeed,
+                                child: Text('${speed}x')),
+                            IconButton(
+                              tooltip: 'Uyku zamanlayıcısı',
+                              color: Colors.white70,
+                              icon: const Icon(Icons.bedtime),
+                              onPressed: onSleep,
+                            ),
+                            IconButton(
+                              tooltip: 'Görüntü oranı',
+                              color: Colors.white70,
+                              icon: const Icon(Icons.aspect_ratio),
+                              onPressed: onToggleFit,
+                            ),
+                            IconButton(
+                              tooltip: 'Ses ve altyazı',
+                              color: Colors.white70,
+                              icon: const Icon(Icons.subtitles),
+                              onPressed: onTracks,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+class _TvBar extends StatelessWidget {
+  final dynamic player;
+  final bool live;
+  final String title;
+  final int seekAcc;
+  const _TvBar({required this.player, required this.live, required this.title, required this.seekAcc});
+
+  String _f(Duration d) {
+    final t = d.inSeconds < 0 ? 0 : d.inSeconds;
+    final h = t ~/ 3600, m = (t % 3600) ~/ 60, sec = t % 60;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width / 1280;
+    return IgnorePointer(
+      child: Container(
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xCC000000), Color(0x00000000), Color(0x00000000), Color(0xDD000000)],
+                stops: [0, 0.22, 0.6, 1])),
+        padding: EdgeInsets.fromLTRB(48 * w, 28 * w, 48 * w, 30 * w),
+        child: Column(children: [
+          Row(children: [
+            Expanded(
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white, fontSize: 24 * w, fontWeight: FontWeight.w700))),
+            Text('▲ Seçenekler', style: TextStyle(color: Colors.white70, fontSize: 16 * w)),
+          ]),
+          const Spacer(),
+          if (seekAcc != 0)
+            Padding(
+                padding: EdgeInsets.only(bottom: 14 * w),
+                child: Text('${seekAcc > 0 ? '+' : ''}$seekAcc sn',
+                    style: TextStyle(color: Colors.white, fontSize: 34 * w, fontWeight: FontWeight.w800))),
+          if (live)
+            Row(children: [
+              Text('● CANLI', style: TextStyle(color: Colors.redAccent, fontSize: 20 * w, fontWeight: FontWeight.w700)),
+            ])
+          else
+            StreamBuilder<Duration>(
+                stream: player.stream.position,
+                initialData: player.state.position,
+                builder: (c, ps) {
+                  final pos = ps.data ?? Duration.zero;
+                  return StreamBuilder<Duration>(
+                      stream: player.stream.duration,
+                      initialData: player.state.duration,
+                      builder: (c, ds) {
+                        final dur = ds.data ?? Duration.zero;
+                        final v = dur.inMilliseconds > 0
+                            ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                            : 0.0;
+                        return Row(children: [
+                          StreamBuilder<bool>(
+                              stream: player.stream.playing,
+                              initialData: player.state.playing,
+                              builder: (c, pl) => Icon(
+                                  (pl.data ?? true) ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                  color: Colors.white, size: 40 * w)),
+                          SizedBox(width: 14 * w),
+                          Text(_f(pos), style: TextStyle(color: Colors.white, fontSize: 20 * w)),
+                          SizedBox(width: 14 * w),
+                          Expanded(
+                              child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LinearProgressIndicator(
+                                      value: v,
+                                      minHeight: 10 * w,
+                                      backgroundColor: Colors.white24,
+                                      valueColor: const AlwaysStoppedAnimation(Color(0xFFE53935))))),
+                          SizedBox(width: 14 * w),
+                          Text(_f(dur), style: TextStyle(color: Colors.white70, fontSize: 20 * w)),
+                        ]);
+                      });
+                }),
+        ]),
+      ),
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// TV: goruntu modu, canli oynatici ayari, uygulama arka plana gidince durdurma
+const tvPicNames = ['Doğal (hafif)', 'Canlı', 'Çok canlı', 'Canlı + keskin'];
+// doygunluk, kontrast, parlaklik, gama, olcekleyici
+const _tvPicVals = [
+  ['6', '3', '0', '0', 'bilinear'],
+  ['20', '9', '-1', '0', 'spline36'],
+  ['32', '15', '-3', '0', 'spline36'],
+  ['20', '9', '-1', '0', 'spline36'],
+];
+
+int tvPicGet() => (Store.prefs.getInt('tv_pic') ?? 2).clamp(0, 3).toInt();
+
+Future<void> tvApplyPic(dynamic pl, [int? pic, bool live = false]) async {
+  if (!UiX.tv) return;
+  try {
+    final dynamic p = pl.platform;
+    if (p == null) return;
+    final v = List<String>.of(_tvPicVals[pic ?? tvPicGet()]);
+    if (live) v[4] = 'bilinear';
+    const keys = ['saturation', 'contrast', 'brightness', 'gamma', 'scale'];
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        await p.setProperty(keys[i], v[i]);
+      } catch (_) {}
+    }
+    try {
+      await p.setProperty('glsl-shaders',
+          (pic ?? tvPicGet()) == 3 ? await _tvShaderPath() : '');
+    } catch (_) {}
+  } catch (_) {}
+}
+
+// Canli TV onizleme/tam ekran oynaticisi icin TV ayari
+Future<void> tvTuneLive(dynamic pl) async {
+  try {
+    final dynamic p = pl.platform;
+    if (p != null) {
+      for (final kv in const [
+        ['hwdec', 'mediacodec,mediacodec-copy'],
+        ['profile', 'fast'],
+        ['deband', 'no'],
+        ['video-sync', 'audio'],
+        ['interpolation', 'no'],
+        ['cache', 'yes'],
+        ['demuxer-max-bytes', '48MiB'],
+        ['demuxer-readahead-secs', '10'],
+        ['network-timeout', '20'],
+      ]) {
+        try {
+          await p.setProperty(kv[0], kv[1]);
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  await tvApplyPic(pl, null, true);
+}
+
+final Set<dynamic> _tvPl = {};
+final Set<dynamic> _tvWas = {};
+AppLifecycleListener? _tvLife;
+
+void tvReg(dynamic p) {
+  if (!UiX.tv) return;
+  _tvPl.add(p);
+  _tvLife ??= AppLifecycleListener(onStateChange: (s) {
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) {
+      _tvWas.clear();
+      for (final x in _tvPl) {
+        if (x.state.playing) _tvWas.add(x);
+        x.pause();
+      }
+    } else if (s == AppLifecycleState.resumed) {
+      for (final x in _tvWas) {
+        if (_tvPl.contains(x)) x.play();
+      }
+      _tvWas.clear();
+    }
+  });
+}
+
+void tvUnreg(dynamic p) {
+  _tvPl.remove(p);
+  _tvWas.remove(p);
+}
+
+
+// "Canli + keskin" modu icin hafif keskinlestirme golgelendiricisi (mpv)
+const _tvSharpGlsl = """//!HOOK LUMA
+//!BIND HOOKED
+//!DESC tv keskin
+vec4 hook() {
+    vec4 c = HOOKED_texOff(vec2(0.0, 0.0));
+    float n = HOOKED_texOff(vec2(0.0, -1.0)).x + HOOKED_texOff(vec2(0.0, 1.0)).x
+            + HOOKED_texOff(vec2(-1.0, 0.0)).x + HOOKED_texOff(vec2(1.0, 0.0)).x;
+    c.x = clamp(c.x + 0.6 * (c.x - 0.25 * n), 0.0, 1.0);
+    return c;
+}
+""";
+
+Future<String> _tvShaderPath() async {
+  final p = '${Directory.systemTemp.path}/tv_keskin.glsl';
+  final f = File(p);
+  if (!await f.exists()) await f.writeAsString(_tvSharpGlsl);
+  return p;
+}

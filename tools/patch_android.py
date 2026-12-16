@@ -1,0 +1,129 @@
+import re, pathlib
+a = pathlib.Path('android/app')
+# Manifest
+m = a / 'src/main/AndroidManifest.xml'
+s = m.read_text()
+perms = ''.join(f'    <uses-permission android:name="android.permission.{p}"/>\n' for p in
+    ['INTERNET', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED', 'WAKE_LOCK'])
+s = s.replace('<application', perms + '    <application', 1)
+s = re.sub(r'android:label="[^"]*"', 'android:label="EmreTV"', s, 1)
+s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+s = s.replace('<activity', '<activity android:windowLayoutInDisplayCutoutMode="shortEdges"', 1)
+m.write_text(s)
+# Gradle
+g = a / 'build.gradle'
+kts = False
+if not g.exists():
+    g = a / 'build.gradle.kts'; kts = True
+s = g.read_text()
+if kts:
+    s = re.sub(r'(?m)^[ \t]*minSdk(Version)?\b.*$', '        minSdk = 24', s, 1)
+    s = s.replace('compileOptions {', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', 1)
+    s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+else:
+    s = re.sub(r'(?m)^[ \t]*minSdk(Version)?\b.*$', '        minSdkVersion 24', s, 1)
+    s = s.replace('compileOptions {', 'compileOptions {\n        coreLibraryDesugaringEnabled true', 1)
+    s += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
+g.write_text(s)
+
+pg = a / "proguard-rules.pro"
+pg_rules = """-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+"""
+if pg.exists():
+    cur = pg.read_text()
+    for line in pg_rules.strip().splitlines():
+        if line not in cur:
+            cur += "\n" + line + "\n"
+    pg.write_text(cur)
+else:
+    pg.write_text(pg_rules)
+
+if "proguard-rules.pro" not in s:
+    if "proguard-android-optimize.txt" in s:
+        s = s.replace(
+            'getDefaultProguardFile("proguard-android-optimize.txt")',
+            'getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+        ).replace(
+            "getDefaultProguardFile('proguard-android-optimize.txt')",
+            "getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
+        )
+    else:
+        extra = '\nandroid { buildTypes { release { proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro" } } }\n'
+        s += extra
+    g.write_text(s)
+
+print('patched', g)
+import glob
+for f in glob.glob('android/app/src/main/res/values*/styles.xml'):
+    t=pathlib.Path(f);x=t.read_text()
+    x=re.sub(r'(<style name="(?:Launch|Normal)Theme"[^>]*>)',r'\1<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>',x)
+    t.write_text(x)
+import shutil
+k=pathlib.Path('tools/debug.keystore')
+if k.exists():
+    d=pathlib.Path.home()/'.android';d.mkdir(exist_ok=True);shutil.copy(k,d/'debug.keystore')
+pp=pathlib.Path('pubspec.yaml');t=pp.read_text()
+pp.write_text(re.sub(r'(?m)^version:.*$','version: 6.3.0+'+str(2000+int(__import__('os').environ.get('GITHUB_RUN_NUMBER','0'))),t))
+import os
+if os.environ.get('TV')=='1':
+    m=a/'src/main/AndroidManifest.xml';s=m.read_text()
+    f='<uses-feature android:name="android.hardware.touchscreen" android:required="false"/><uses-feature android:name="android.software.leanback" android:required="false"/>'
+    s=s.replace('<application',f+'<application android:banner="@drawable/tv_banner"',1)
+    c='android.intent.category.LAUNCHER"/>'
+    s=s.replace(c,c+'<category android:name="android.intent.category.LEANBACK_LAUNCHER"/>',1)
+    m.write_text(s)
+    g2=g.read_text()
+    r='applicationId = "com.emre.emretv.tv"' if kts else 'applicationId "com.emre.emretv.tv"'
+    g2=re.sub(r'applicationId\s*=?\s*"[^"]*"',r,g2,1)
+    g.write_text(g2)
+    print('TV id:',g)
+    # EXO_YAMA: TV icin yerel ExoPlayer (Media3) eklentisi
+    ex = pathlib.Path('tools/exo')
+    if ex.exists():
+        gs = g.read_text()
+        v = '1.4.1'
+        if kts:
+            gs += '\ndependencies {\n    implementation("androidx.media3:media3-exoplayer:%s")\n    implementation("androidx.media3:media3-exoplayer-hls:%s")\n}\n' % (v, v)
+        else:
+            gs += "\ndependencies {\n    implementation 'androidx.media3:media3-exoplayer:%s'\n    implementation 'androidx.media3:media3-exoplayer-hls:%s'\n}\n" % (v, v)
+        g.write_text(gs)
+        for k in a.rglob('MainActivity.*'):
+            if k.suffix == '.kt':
+                pk = re.search(r'package\s+([\w.]+)', k.read_text())
+                if pk:
+                    (k.parent / 'ExoPlugin.kt').write_text((ex / 'ExoPlugin.kt').read_text().replace('PKG', pk.group(1)))
+                    k.write_text((ex / 'MainActivityTv.kt').read_text().replace('PKG', pk.group(1)))
+                    print('EXO plugin ok', k)
+
+# SABIT_IMZA: release imzasini tools/debug.keystore'a sabitle
+import pathlib as _pl
+for _n, _kts in (('build.gradle', 0), ('build.gradle.kts', 1)):
+    _p = _pl.Path('android/app') / _n
+    if _p.exists():
+        _s = _p.read_text()
+        if 'tools/debug.keystore' not in _s:
+            _b = ('signingConfigs { getByName("debug") { storeFile = file("../../tools/debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }\n    ' if _kts else
+                  "signingConfigs { debug { storeFile file('../../tools/debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }\n    ")
+            _s = _s.replace('buildTypes', _b + 'buildTypes', 1)
+            _p.write_text(_s)
+            print('SABIT_IMZA ok', _n)
+KT_SRC = 'package PKG\n\nimport android.annotation.SuppressLint\nimport android.content.res.Configuration\nimport android.app.PictureInPictureParams\nimport android.os.Build\nimport android.util.Rational\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\n\n@SuppressLint("NewApi", "Override")\nclass MainActivity : FlutterActivity() {\n    private var pipOk = false\n    private var ch: MethodChannel? = null\n\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n        super.configureFlutterEngine(flutterEngine)\n        val c = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emretv/pip")\n        ch = c\n        c.setMethodCallHandler { call, result ->\n            when (call.method) {\n                "arm" -> {\n                    pipOk = (call.arguments as? Boolean) ?: false\n                    result.success(null)\n                }\n                "enter" -> {\n                    enterPip()\n                    result.success(null)\n                }\n                else -> result.notImplemented()\n            }\n        }\n    }\n\n    private fun enterPip() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            try {\n                val p = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()\n                enterPictureInPictureMode(p)\n            } catch (e: Exception) {\n            }\n        }\n    }\n\n    override fun onUserLeaveHint() {\n        super.onUserLeaveHint()\n        if (pipOk) enterPip()\n    }\n\n    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {\n        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n        ch?.invokeMethod("pip", isInPictureInPictureMode)\n    }\n}\n'
+
+# PIP_YAMA: mobil build icin kucuk pencere (resim icinde resim)
+import re as _re, pathlib as _pl2, os as _os2
+if _os2.environ.get('TV') != '1':
+    _m = _pl2.Path('android/app/src/main/AndroidManifest.xml')
+    if _m.exists():
+        _t = _m.read_text()
+        if 'supportsPictureInPicture' not in _t:
+            _t = _re.sub(r'<activity\s', '<activity android:supportsPictureInPicture="true" android:resizeableActivity="true" ', _t, count=1)
+            _m.write_text(_t)
+            print('PIP manifest ok')
+    _ks = list(_pl2.Path('android/app/src/main').rglob('MainActivity.*'))
+    for _k in _ks:
+        if _k.suffix == '.kt':
+            _pk = _re.search(r'package\s+([\w.]+)', _k.read_text())
+            if _pk:
+                _k.write_text(KT_SRC.replace('PKG', _pk.group(1)))
+                print('PIP MainActivity ok', _k)
