@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'posters.dart';
+import 'tv_theme.dart';
 
 // Sadece mobil icin ek arayuz parcalari. TV bunlari kullanmaz:
 // UiX.mobile yalnizca lib/main.dart icinde true yapilir.
@@ -55,10 +56,10 @@ class _ShimmerBoxState extends State<ShimmerBox>
                     gradient: LinearGradient(
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
-                        colors: const [
-                          Color(0xFF1A1C24),
-                          Color(0xFF2E313E),
-                          Color(0xFF1A1C24)
+                        colors: [
+                          TvTheme.p.surface,
+                          TvTheme.p.glass,
+                          TvTheme.p.surface
                         ],
                         stops: [
                           (v - 0.3).clamp(0.0, 1.0).toDouble(),

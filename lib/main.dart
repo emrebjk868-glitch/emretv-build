@@ -22,23 +22,59 @@ class EmreApp extends StatelessWidget {
   final Xtream? x;
   const EmreApp(this.x, {super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) {
+    final p = TvTheme.p;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: p.accent,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: p.btn,
+      onPrimary: p.onBtn,
+      secondary: p.mark,
+      surface: p.surface,
+    );
+    return MaterialApp(
       title: 'EmreTV',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        snackBarTheme: const SnackBarThemeData(
+        snackBarTheme: SnackBarThemeData(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: Color(0xF01B0A10),
+            backgroundColor: p.snack,
             elevation: 0,
-            insetPadding: EdgeInsets.fromLTRB(60, 0, 60, 24),
-            contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
+            insetPadding: const EdgeInsets.fromLTRB(60, 0, 60, 24),
+            contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(18)),
-                side: BorderSide(color: Color(0x33FFFFFF)))),
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFFD32F2F), brightness: Brightness.dark),
-          scaffoldBackgroundColor: Colors.black),
-      home: SplashGate(x == null ? const LoginScreen() : WelcomeScreen(x!)));
+                borderRadius: const BorderRadius.all(Radius.circular(18)),
+                side: BorderSide(color: p.mark.withAlpha(0x40)))),
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: scheme,
+        scaffoldBackgroundColor: p.bgEnd,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: Colors.white,
+        ),
+        bottomSheetTheme: BottomSheetThemeData(
+          backgroundColor: p.surface,
+          modalBackgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            side: BorderSide(color: p.mark.withAlpha(0x2E)),
+          ),
+        ),
+        dialogTheme: DialogTheme(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: p.mark.withAlpha(0x2E)),
+          ),
+        ),
+        progressIndicatorTheme: ProgressIndicatorThemeData(color: p.mark),
+        listTileTheme: ListTileThemeData(iconColor: p.soft),
+        dividerColor: p.glass,
+      ),
+      home: SplashGate(x == null ? const LoginScreen() : WelcomeScreen(x!)),
+    );
+  }
 }

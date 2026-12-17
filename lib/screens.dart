@@ -70,7 +70,7 @@ class _LoginState extends State<LoginScreen> {
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
                 borderSide:
-                    const BorderSide(color: Color(0xFFE53935), width: 1.4)))));
+                    BorderSide(color: TvTheme.p.mark, width: 1.4)))));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -92,7 +92,7 @@ class _LoginState extends State<LoginScreen> {
                         text: 'TV',
                         style: TextStyle(
                             fontWeight: FontWeight.w900,
-                            color: Colors.redAccent.shade400)),
+                            color: TvTheme.p.mark)),
                   ]),
                   style: const TextStyle(fontSize: 38)),
             ]),
@@ -257,6 +257,7 @@ class _HomeState extends State<HomeScreen> {
                                     t.id == TvTheme.id
                                         ? Icons.radio_button_checked
                                         : Icons.radio_button_unchecked,
+                                    color: t.mark,
                                   ),
                                   title: Text(t.name),
                                   subtitle: Text(t.desc),
@@ -316,7 +317,7 @@ class _HomeState extends State<HomeScreen> {
               text: 'TV',
               style: TextStyle(
                   fontWeight: FontWeight.w900,
-                  color: Colors.redAccent.shade400)),
+                  color: TvTheme.p.mark)),
         ])),
       ]);
 
@@ -324,11 +325,11 @@ class _HomeState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     const titles = ['Yeni Eklenenler', 'Canlı TV', 'Filmler', 'Diziler', 'Favoriler', 'Keşfet'];
     return Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF45090F), Color(0xFF160709), Colors.black])),
+                colors: [TvTheme.p.bgTop, TvTheme.p.bgMid, TvTheme.p.bgEnd])),
         child: Scaffold(
           extendBodyBehindAppBar: tab == 0,
 backgroundColor: Colors.transparent,
@@ -399,7 +400,7 @@ class _LiveHomeState extends State<LiveHome> {
       if (last != null)
         ListTile(
             dense: true,
-            leading: const Icon(Icons.history, color: Colors.redAccent),
+            leading: Icon(Icons.history, color: TvTheme.p.soft),
             title: Text('Son izlenen: ${last.name}',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.play_arrow),
@@ -661,8 +662,8 @@ class FancyNav extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30),
-              boxShadow: const [
-                BoxShadow(color: Color(0x55E53935), blurRadius: 18)
+              boxShadow: [
+                BoxShadow(color: TvTheme.p.mark.withAlpha(0x55), blurRadius: 18)
               ]),
           child: ClipRRect(
               borderRadius: BorderRadius.circular(30),
@@ -671,7 +672,7 @@ class FancyNav extends StatelessWidget {
                   child: Container(
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                          color: const Color(0xB3140708),
+                          color: TvTheme.p.hudA.withAlpha(0xB3),
                           borderRadius: BorderRadius.circular(30),
                           border: Border.all(color: Colors.white12)),
                       child: LayoutBuilder(

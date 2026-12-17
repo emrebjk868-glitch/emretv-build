@@ -415,7 +415,7 @@ class _PlayerState extends State<PlayerScreen> {
   void _tvOptions({bool focusPic = false}) {
     showModalBottomSheet(
         context: context,
-        backgroundColor: const Color(0xFF14141C),
+        backgroundColor: TvTheme.p.bgMid,
         builder: (c) => FocusScope(
             autofocus: true,
             child: ListView(shrinkWrap: true, children: [
@@ -498,12 +498,12 @@ class _PlayerState extends State<PlayerScreen> {
               Container(
                   width: 26,
                   height: 26,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0xFFFF5A4D), Color(0xFFC40012)])),
+                          colors: [TvTheme.p.accent, TvTheme.p.accentDeep])),
                   child: Icon(
                       m.contains('devam')
                           ? Icons.play_arrow_rounded

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tv_theme.dart';
 
 class SkeletonGrid extends StatefulWidget {
   const SkeletonGrid({super.key});
@@ -28,8 +29,8 @@ class _SkeletonGridState extends State<SkeletonGrid>
           child: AnimatedBuilder(
             animation: _c,
             builder: (_, __) {
-              final col = Color.lerp(const Color(0xFF241217),
-                  const Color(0xFF3A1D26), Curves.easeInOut.transform(_c.value))!;
+              final col = Color.lerp(TvTheme.p.surface,
+                  TvTheme.p.glass, Curves.easeInOut.transform(_c.value))!;
               return GridView.builder(
                 physics: const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(12),

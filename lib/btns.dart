@@ -1,17 +1,21 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'tv_theme.dart';
 
 Widget _lamp(Widget child, {double r = 32}) {
+  final p = TvTheme.p;
+  final glow =
+      p.id == 'antrasit' ? p.mark.withAlpha(0x33) : p.accent.withAlpha(0x73);
+  final fillEnd = Color.lerp(p.hudB, p.accentDeep, 0.55)!.withAlpha(0xE0);
   return DecoratedBox(
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(r),
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x40FF4A3D), Color(0xFFFF3B30)]),
-      boxShadow: const [
-        BoxShadow(
-            color: Color(0x73E50914), blurRadius: 22, offset: Offset(0, 6))
+          colors: [p.ring.withAlpha(0x40), p.mark]),
+      boxShadow: [
+        BoxShadow(color: glow, blurRadius: 22, offset: const Offset(0, 6))
       ],
     ),
     child: Padding(
@@ -19,10 +23,10 @@ Widget _lamp(Widget child, {double r = 32}) {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(r - 1.5),
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xE02A0508), Color(0xE06A0912)]),
+              colors: [p.hudA, fillEnd]),
         ),
         child: child,
       ),
@@ -31,6 +35,7 @@ Widget _lamp(Widget child, {double r = 32}) {
 }
 
 Widget heroBtn({required VoidCallback onTap}) {
+  final p = TvTheme.p;
   return Align(
     alignment: Alignment.centerLeft,
     child: _lamp(
@@ -45,14 +50,16 @@ Widget heroBtn({required VoidCallback onTap}) {
               Container(
                 width: 38,
                 height: 38,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xFFFF5A4D), Color(0xFFC40012)])),
-                child: const Icon(Icons.play_arrow_rounded,
-                    color: Colors.white, size: 26),
+                    gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          p.btn,
+                          Color.lerp(p.btn, p.accentDeep, 0.35)!
+                        ])),
+                child: Icon(Icons.play_arrow_rounded, color: p.onBtn, size: 26),
               ),
               const SizedBox(width: 12),
               const Text('İncele ve izle',
@@ -101,21 +108,24 @@ Widget fragBtn(
     {required VoidCallback? onPressed,
     required Widget label,
     bool full = false}) {
+  final p = TvTheme.p;
+  final glow =
+      p.id == 'antrasit' ? p.mark.withAlpha(0x1F) : p.accent.withAlpha(0x33);
   return DecoratedBox(
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(32),
       color: const Color(0x14FFFFFF),
-      boxShadow: const [BoxShadow(color: Color(0x33E50914), blurRadius: 14)],
+      boxShadow: [BoxShadow(color: glow, blurRadius: 14)],
     ),
     child: OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         minimumSize: Size(full ? double.infinity : 0, 50),
         shape: const StadiumBorder(),
-        side: const BorderSide(color: Color(0x99E50914), width: 1.4),
+        side: BorderSide(color: p.mark.withAlpha(0x99), width: 1.4),
       ),
       onPressed: onPressed,
-      icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFFF4A3D)),
+      icon: Icon(Icons.smart_display_rounded, color: p.soft),
       label: label,
     ),
   );
@@ -126,8 +136,7 @@ Widget heroBg(String icon) {
   Widget img(Alignment al) => Image.network(url,
       fit: BoxFit.cover,
       alignment: al,
-      errorBuilder: (_, __, ___) =>
-          const ColoredBox(color: Color(0xFF1A1C24)));
+      errorBuilder: (_, __, ___) => ColoredBox(color: TvTheme.p.surface));
   Widget fade(Widget c, List<double> st, List<Color> cl) => ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (r) => LinearGradient(
@@ -189,18 +198,21 @@ class AccentBar extends StatelessWidget {
   final double h;
   const AccentBar({super.key, this.h = 20});
   @override
-  Widget build(BuildContext context) => Container(
-        width: 4,
-        height: h,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(3),
-          gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFFF5A4D), Color(0xFFB3000F)]),
-          boxShadow: const [
-            BoxShadow(color: Color(0x66FF3B30), blurRadius: 8)
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final p = TvTheme.p;
+    final glow =
+        p.id == 'antrasit' ? p.mark.withAlpha(0x38) : p.mark.withAlpha(0x66);
+    return Container(
+      width: 4,
+      height: h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3),
+        gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [p.mark, p.accentDeep]),
+        boxShadow: [BoxShadow(color: glow, blurRadius: 8)],
+      ),
+    );
+  }
 }

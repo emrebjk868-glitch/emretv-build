@@ -10,6 +10,7 @@ import 'player.dart';
 import 'store.dart';
 import 'extras.dart';
 import 'tv_fancy.dart';
+import 'tv_theme.dart';
 
 Future<void> openItem(BuildContext c, Xtream x, Item i) {
   final w = i.kind == Kind.live
@@ -27,7 +28,7 @@ class Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const empty = ColoredBox(
-        color: Color(0xFF1A1C24), child: Center(child: Icon(Icons.movie)));
+        color: TvTheme.p.surface, child: Center(child: Icon(Icons.movie)));
     return FadeSlide(
         child: PressScale(
             onTap: onTap,
@@ -62,7 +63,7 @@ class Poster extends StatelessWidget {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 2),
                                           decoration: BoxDecoration(
-                                              color: const Color(0xE6B71C1C),
+                                              color: TvTheme.p.accentDeep.withAlpha(0xE6),
                                               borderRadius:
                                                   BorderRadius.circular(8)),
                                           child: Text(
@@ -85,7 +86,7 @@ class Poster extends StatelessWidget {
                               .toDouble(),
                           minHeight: 4,
                           backgroundColor: Colors.black54,
-                          color: const Color(0xFFE53935))),
+                          color: TvTheme.p.mark)),
                               ])))),
                   const SizedBox(height: 4),
                   Text(item.title,
@@ -215,7 +216,7 @@ class _NewState extends State<NewScreen> {
               width: k == page ? 18 : 6,
               height: 6,
               decoration: BoxDecoration(
-                  color: k == page ? Colors.redAccent : Colors.white24,
+                  color: k == page ? TvTheme.p.mark : Colors.white24,
                   borderRadius: BorderRadius.circular(3))),
       ]),
     ]);
@@ -342,7 +343,7 @@ class _NewState extends State<NewScreen> {
   Widget build(BuildContext context) {
     final recent = Store.recent();
     return RefreshIndicator(
-        color: Colors.redAccent,
+        color: TvTheme.p.mark,
         onRefresh: () async {
           refreshAll();
           await Future.delayed(const Duration(milliseconds: 800));
@@ -362,7 +363,7 @@ class _NewState extends State<NewScreen> {
               tooltip: 'Güncelle',
               style: IconButton.styleFrom(
                   backgroundColor: Colors.white10,
-                  foregroundColor: Colors.redAccent.shade200),
+                  foregroundColor: TvTheme.p.soft),
               icon: const Icon(Icons.refresh, size: 20),
               onPressed: refreshAll)])),
       if (recent.isNotEmpty)
@@ -552,9 +553,9 @@ class _DetailState extends State<DetailScreen> {
                       child: Container(
                           decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(20),
-                              boxShadow: const [
+                              boxShadow: [
                                 BoxShadow(
-                                    color: Color(0x66E53935),
+                                    color: TvTheme.p.mark.withAlpha(0x66),
                                     blurRadius: 28,
                                     offset: Offset(0, 8))
                               ]),
@@ -834,7 +835,7 @@ class _PosterFallback extends StatelessWidget {
   const _PosterFallback({required this.title, required this.fallback});
   @override Widget build(BuildContext context) {
     if (title.trim().isEmpty) return fallback;
-    return Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A1218), Color(0xFF14090B)])), padding: const EdgeInsets.all(10), alignment: Alignment.center, child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.movie_outlined, color: Colors.white38, size: 36), const SizedBox(height: 8), Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12))]));
+    return Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [TvTheme.p.bgTop, TvTheme.p.surface])), padding: const EdgeInsets.all(10), alignment: Alignment.center, child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.movie_outlined, color: Colors.white38, size: 36), const SizedBox(height: 8), Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12))]));
   }
 }
 
