@@ -5,6 +5,7 @@ part of 'main_tv.dart';
 class TvLive extends StatefulWidget {
   // Canli sekme disinda onizleme arkada calmasin
   static final ValueNotifier<bool> active = ValueNotifier<bool>(true);
+  static bool Function()? focusCat;
   final TvData d;
   const TvLive(this.d, {super.key});
   @override
@@ -26,6 +27,24 @@ class _TvLiveState extends State<TvLive> {
   dynamic _pl;
   VideoController? _vc;
   bool _tuned = false;
+  final FocusNode _catBox = FocusNode(
+      canRequestFocus: false, skipTraversal: true, debugLabel: 'live-cats');
+  final FocusNode _editBox = FocusNode(
+      canRequestFocus: false, skipTraversal: true, debugLabel: 'live-edit');
+
+  bool _focusCatImpl() {
+    if (!mounted || !TvLive.active.value) return false;
+    final list = _catBox.traversalDescendants
+        .where((n) =>
+            n.canRequestFocus &&
+            n.parent != null &&
+            !n.ancestors.contains(_editBox))
+        .toList()
+      ..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+    if (list.isEmpty) return false;
+    list.first.requestFocus();
+    return true;
+  }
   dynamic get player {
     if (_pl == null) {
       _pl = exoOn()
@@ -48,6 +67,7 @@ class _TvLiveState extends State<TvLive> {
   void initState() {
     super.initState();
     TvLive.active.addListener(_act);
+    TvLive.focusCat = _focusCatImpl;
     cat = cats.first;
     _load();
     widget.d.cats(Kind.live).then((l) {
@@ -71,6 +91,9 @@ class _TvLiveState extends State<TvLive> {
     t?.cancel();
     pt?.cancel();
     TvLive.active.removeListener(_act);
+    if (TvLive.focusCat == _focusCatImpl) TvLive.focusCat = null;
+    _catBox.dispose();
+    _editBox.dispose();
     if (_pl != null) tvUnreg(_pl!);
     _pl?.dispose();
     super.dispose();
@@ -108,7 +131,11 @@ class _TvLiveState extends State<TvLive> {
 
   Widget _editTile(BuildContext c) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TvTile(scale: 1.03,
+      child: Focus(
+          focusNode: _editBox,
+          canRequestFocus: false,
+          skipTraversal: true,
+          child: TvTile(scale: 1.03,
           onTap: _toggleEdit,
           builder: (c, f) => Container(
               padding:
@@ -125,7 +152,7 @@ class _TvLiveState extends State<TvLive> {
                     style: TextStyle(
                         color: f ? Colors.white : Colors.white,
                         fontSize: _s(c, 15))),
-              ]))));
+              ])))));
 
   void _load() {
     final c = cat!;
@@ -335,7 +362,7 @@ class _TvLiveState extends State<TvLive> {
       child: Row(children: [
         SizedBox(
             width: _s(context, 210),
-            child: ListView.builder(
+            child: Focus(focusNode: _catBox, canRequestFocus: false, skipTraversal: true, child: ListView.builder(
                 itemCount: shownCats.length + 1,
                 itemBuilder: (c, i) {
                   if (i == shownCats.length) return _editTile(c);
@@ -374,7 +401,7 @@ class _TvLiveState extends State<TvLive> {
                                       fontWeight: on
                                           ? FontWeight.w700
                                           : FontWeight.w400)))));
-                })),
+                }))),
         const SizedBox(width: 16),
         SizedBox(
             width: _s(context, 400),

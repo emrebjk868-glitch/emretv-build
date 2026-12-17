@@ -110,6 +110,12 @@ class _TvWideRowState extends State<TvWideRow> {
   void didUpdateWidget(covariant TvWideRow old) {
     super.didUpdateWidget(old);
     final alive = widget.items.map((e) => e.key).toSet();
+    final oldSig = old.items.map((e) => e.key).join('|');
+    final newSig = widget.items.map((e) => e.key).join('|');
+    if (oldSig != newSig) {
+      _cleared = false;
+      _hidden.removeWhere((k) => !alive.contains(k));
+    }
     final hasStale = _card.keys.any((k) => !alive.contains(k)) ||
         _del.keys.any((k) => !alive.contains(k));
     if (!hasStale) return;

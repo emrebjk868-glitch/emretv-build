@@ -230,6 +230,7 @@ class _TvFavOrderState extends State<TvFavOrder> {
 
 // Ayarlar: PIN ve cikis
 class TvSettings extends StatefulWidget {
+  static bool Function()? focusGenel;
   final Xtream x;
   const TvSettings(this.x, {super.key});
   @override
@@ -237,6 +238,33 @@ class TvSettings extends StatefulWidget {
 }
 
 class _TvSettingsState extends State<TvSettings> {
+  final FocusNode _genelBox = FocusNode(
+      canRequestFocus: false,
+      skipTraversal: true,
+      debugLabel: 'settings-genel');
+
+  @override
+  void initState() {
+    super.initState();
+    TvSettings.focusGenel = _focusGenel;
+  }
+
+  @override
+  void dispose() {
+    if (TvSettings.focusGenel == _focusGenel) TvSettings.focusGenel = null;
+    _genelBox.dispose();
+    super.dispose();
+  }
+
+  bool _focusGenel() {
+    if (!mounted) return false;
+    final list = _genelBox.traversalDescendants
+        .where((n) => n.canRequestFocus && n.parent != null)
+        .toList();
+    if (list.isEmpty) return false;
+    list.first.requestFocus();
+    return true;
+  }
   void say(String m) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(m)));
 
@@ -361,7 +389,12 @@ class _TvSettingsState extends State<TvSettings> {
                 TextStyle(color: Colors.white54, fontSize: _s(context, 15))),
         SizedBox(height: _s(context, 18)),
         Row(children: [
-          _tvChip(context, 'Genel', () => setState(() => _sec = 0), on: _sec == 0),
+          Focus(
+              focusNode: _genelBox,
+              canRequestFocus: false,
+              skipTraversal: true,
+              child: _tvChip(context, 'Genel', () => setState(() => _sec = 0),
+                  on: _sec == 0)),
           _tvChip(context, 'Temalar', () => setState(() => _sec = 1), on: _sec == 1),
         ]),
         SizedBox(height: _s(context, 18)),

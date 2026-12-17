@@ -148,12 +148,50 @@ class Xtream {
   }
 
   /// Konu, oyuncular vb.
+  final Map<String, Future<dynamic>> _sInfoFut = {};
+  final Map<String, dynamic> _sInfoData = {};
+  final Map<String, DateTime> _sInfoTime = {};
+
+  Future<dynamic> _seriesRaw(String id) async {
+    final ts = _sInfoTime[id];
+    if (ts != null &&
+        DateTime.now().difference(ts).inMinutes < 3 &&
+        _sInfoData.containsKey(id)) {
+      return _sInfoData[id];
+    }
+    final f = _sInfoFut.putIfAbsent(id, () async {
+      dynamic lastErr;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final res = await _get({'action': 'get_series_info', 'series_id': id});
+          if (res is Map) return res;
+        } catch (e) {
+          lastErr = e;
+        }
+        if (attempt == 0) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      if (lastErr != null) throw lastErr;
+      return <String, dynamic>{};
+    });
+    try {
+      final d = await f;
+      if (d is Map && d['episodes'] != null) {
+        _sInfoData[id] = d;
+        _sInfoTime[id] = DateTime.now();
+      }
+      return d;
+    } finally {
+      _sInfoFut.remove(id);
+    }
+  }
+
   Future<Map<String, String>> info(Item i) async {
     final series = i.kind == Kind.series;
-    final d = await _get({
-      'action': series ? 'get_series_info' : 'get_vod_info',
-      series ? 'series_id' : 'vod_id': i.id
-    });
+    final d = series
+        ? await _seriesRaw(i.id)
+        : await _get({'action': 'get_vod_info', 'vod_id': i.id});
     final m = d is Map ? d['info'] : null;
     if (m is! Map) return {};
     return m.map((k, v) => MapEntry('$k', v == null ? '' : '$v'));
@@ -161,22 +199,38 @@ class Xtream {
 
   /// Sezon numarası -> bölümler
   Future<Map<String, List<Item>>> episodes(String seriesId) async {
-    final d = await _get({'action': 'get_series_info', 'series_id': seriesId});
+    final d = await _seriesRaw(seriesId);
     final raw = d is Map ? d['episodes'] : null;
-    final seasons = <String, dynamic>{};
+    final seasons = <String, List<dynamic>>{};
     if (raw is Map) {
-      raw.forEach((k, v) => seasons['$k'] = v);
+      raw.forEach((k, v) {
+        if (v is List) {
+          seasons['$k'] = List<dynamic>.from(v.whereType<Map>());
+        } else if (v is Map) {
+          seasons['$k'] = List<dynamic>.from(v.values.whereType<Map>());
+        }
+      });
     } else if (raw is List) {
       for (var i = 0; i < raw.length; i++) {
-        seasons['${i + 1}'] = raw[i];
+        final v = raw[i];
+        if (v is List) {
+          seasons['${i + 1}'] = List<dynamic>.from(v.whereType<Map>());
+        } else if (v is Map &&
+            (v.containsKey('id') || v.containsKey('episode_num'))) {
+          final sk = '${v['season'] ?? '1'}';
+          seasons.putIfAbsent(sk, () => <dynamic>[]).add(v);
+        } else if (v is Map) {
+          seasons['${i + 1}'] = List<dynamic>.from(v.values.whereType<Map>());
+        }
       }
     }
+    seasons.removeWhere((_, v) => v.isEmpty);
     final info = d is Map ? d['info'] : null;
     final cover = info is Map ? '${info['cover'] ?? ''}' : '';
     // added = -1: tek bölüm
     return seasons.map((s, list) => MapEntry(
         s,
-        (list as List)
+        list
             .map((e) => Item('${e['id']}', '${e['title'] ?? 'Bölüm'}', cover,
                 '${e['container_extension'] ?? 'mp4'}', Kind.series, -1))
             .toList()));

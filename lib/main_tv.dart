@@ -130,7 +130,7 @@ class _TvAppState extends State<TvApp> {
           iconButtonTheme: IconButtonThemeData(style: tvFocusStyle)),
       home: SplashGate(
           widget.x == null ? const TvLogin() : TvWelcome(widget.x!),
-          durationMs: 2200,
+          durationMs: 4200,
           delayMs: 0,
           lite: true));
 }
@@ -658,7 +658,7 @@ class _HeroMetaCache {
             ?.group(0) ??
         (Extras.year(item) > 0 ? '${Extras.year(item)}' : '');
     final meta = _HeroMeta(
-      backdrop: hiRes(back, 'original'),
+      backdrop: hiRes(back, 'w1280'),
       plot: (m['plot'] ?? m['description'] ?? '').trim(),
       genre: (m['genre'] ?? '').split(RegExp(r'[,/]')).first.trim(),
       year: y,
@@ -668,6 +668,32 @@ class _HeroMetaCache {
     );
     _map[item.key] = meta;
     return meta;
+  }
+}
+
+class _TvFeatFallback extends StatelessWidget {
+  final String title;
+  final String icon;
+  const _TvFeatFallback({required this.title, required this.icon});
+  @override
+  Widget build(BuildContext context) {
+    final base = icon.isNotEmpty ? hiRes(icon, 'w780') : '';
+    Widget placeholder() => ColoredBox(
+        color: TvTheme.p.surface,
+        child: const Center(child: Icon(Icons.movie, color: Colors.white38)));
+    return FutureBuilder<String>(
+      future: _tvPosterFor(title),
+      builder: (c, s) {
+        final u = s.data ?? '';
+        if (u.isNotEmpty && u != base) {
+          return tvNet(u,
+              fit: BoxFit.cover,
+              cacheWidth: 640,
+              errorBuilder: (_, __, ___) => placeholder());
+        }
+        return placeholder();
+      },
+    );
   }
 }
 
@@ -695,9 +721,9 @@ class _TvFeaturedRowState extends State<TvFeaturedRow> {
   }
 
   Future<void> _warm() async {
-    for (final it in widget.items.take(8)) {
+    for (final it in widget.items.take(12)) {
       if (_HeroMetaCache.get(it.key) != null) continue;
-      await _HeroMetaCache.load(widget.x, it, withTmdb: false);
+      await _HeroMetaCache.load(widget.x, it, withTmdb: true);
       if (!mounted) return;
       setState(() {});
     }
@@ -811,14 +837,27 @@ class _TvFeaturedRowState extends State<TvFeaturedRow> {
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(10),
                               child: Stack(fit: StackFit.expand, children: [
-                                tvNet(img,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 640,
-                                    errorBuilder: (_, __, ___) => ColoredBox(
-                                        color: TvTheme.p.surface,
-                                        child: const Center(
-                                            child: Icon(Icons.movie,
-                                                color: Colors.white38)))),
+                                img.isEmpty
+                                    ? _TvFeatFallback(
+                                        title: it.title, icon: it.icon)
+                                    : tvNet(img,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 640,
+                                        errorBuilder: (_, __, ___) {
+                                          final iconUrl = hiRes(it.icon, 'w780');
+                                          if (iconUrl.isNotEmpty &&
+                                              iconUrl != img) {
+                                            return tvNet(iconUrl,
+                                                fit: BoxFit.cover,
+                                                cacheWidth: 640,
+                                                errorBuilder: (_, __, ___) =>
+                                                    _TvFeatFallback(
+                                                        title: it.title,
+                                                        icon: it.icon));
+                                          }
+                                          return _TvFeatFallback(
+                                              title: it.title, icon: it.icon);
+                                        }),
                                 DecoratedBox(
                                     decoration: BoxDecoration(
                                         gradient: LinearGradient(
@@ -1015,13 +1054,13 @@ class _TvHeroState extends State<TvHero> {
                 decoration: BoxDecoration(
                     color: primary
                         ? p.btn
-                        : p.glass.withAlpha(f ? 0xF2 : 0xB8),
+                        : Color(f ? 0x80202838 : 0x380D111A),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
                         color: f
                             ? (primary ? p.btnRing : p.ring)
-                            : (primary ? Colors.transparent : Colors.white24),
-                        width: f ? 2.2 : 1.2),
+                            : (primary ? Colors.transparent : Colors.white30),
+                        width: f ? 2.2 : 1.1),
                     boxShadow: (f && primary)
                         ? [BoxShadow(color: p.ring.withAlpha(0x47), blurRadius: 12)]
                         : null),
@@ -1089,7 +1128,7 @@ class _TvHeroState extends State<TvHero> {
         canRequestFocus: false,
         onFocusChange: (f) => _focused = f,
         child: SizedBox(
-          height: _s(context, 420),
+          height: _s(context, 430),
           child: Stack(fit: StackFit.expand, children: [
             ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -1119,11 +1158,25 @@ class _TvHeroState extends State<TvHero> {
                     ),
                   ),
                 ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xA606090F),
+                        Color(0x2806090F),
+                        Color(0x00000000),
+                      ],
+                      stops: [0.0, 0.24, 0.45],
+                    ),
+                  ),
+                ),
               ]),
             ),
             Positioned(
               left: _s(context, 44),
-              top: _s(context, 46),
+              top: _s(context, 86),
               width: _s(context, 600),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1154,7 +1207,7 @@ class _TvHeroState extends State<TvHero> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: _s(context, 46),
+                      fontSize: _s(context, 42),
                       fontWeight: FontWeight.w900,
                       height: 1.04,
                       letterSpacing: 0.4,
@@ -1232,6 +1285,22 @@ class TvHomePage extends StatefulWidget {
 
 class _TvHomePageState extends State<TvHomePage> {
   int _rev = 0;
+
+  void _onRefresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Refresh.tick.addListener(_onRefresh);
+  }
+
+  @override
+  void dispose() {
+    Refresh.tick.removeListener(_onRefresh);
+    super.dispose();
+  }
 
   void _reload() {
     if (widget.onReload != null) {
@@ -1866,6 +1935,15 @@ class _TvHomeState extends State<TvHome> {
             onTap: () {
               _tabT?.cancel();
               setState(() => tab = i);
+              if (i == 2) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  TvLive.focusCat?.call();
+                });
+              } else if (i == 7) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  TvSettings.focusGenel?.call();
+                });
+              }
             },
             onFocus: () => _focusTab(i),
             builder: (c, f) {
@@ -1905,26 +1983,56 @@ class _TvHomeState extends State<TvHome> {
             }));
   }
 
-  Widget _topBar(BuildContext context) => Container(
-      margin: EdgeInsets.fromLTRB(
-          _s(context, 28), _s(context, 10), _s(context, 28), 0),
-      padding: EdgeInsets.symmetric(
-          horizontal: _s(context, 20), vertical: _s(context, 4)),
-      decoration: BoxDecoration(
-          color: TvTheme.p.surface.withAlpha(0xE0),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white12)),
-      child: Row(children: [
-        _brand(context),
-        SizedBox(width: _s(context, 26)),
-        for (final i in _order) _navItem(context, i),
-        const Spacer(),
-        _reloadBtn(context),
-        SizedBox(width: _s(context, 12)),
-        Icon(Icons.wifi_rounded, size: _s(context, 20), color: Colors.white70),
-        SizedBox(width: _s(context, 12)),
-        const _TvClock(compact: true),
-      ]));
+  KeyEventResult _topBarKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    if (tab == 2 && (TvLive.focusCat?.call() ?? false)) {
+      return KeyEventResult.handled;
+    }
+    if (tab == 7 && (TvSettings.focusGenel?.call() ?? false)) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _topBar(BuildContext context) => Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _topBarKey,
+      child: Container(
+          margin: EdgeInsets.fromLTRB(
+              _s(context, 28), _s(context, 10), _s(context, 28), 0),
+          padding: EdgeInsets.symmetric(
+              horizontal: _s(context, 20), vertical: _s(context, 4)),
+          decoration: BoxDecoration(
+              color: tab == 0
+                  ? TvTheme.p.surface.withAlpha(0x5E)
+                  : TvTheme.p.surface.withAlpha(0xD6),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                  color: Colors.white.withAlpha(tab == 0 ? 0x2B : 0x1F),
+                  width: 1),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x44000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ]),
+          child: Row(children: [
+            _brand(context),
+            SizedBox(width: _s(context, 26)),
+            for (final i in _order) _navItem(context, i),
+            const Spacer(),
+            _reloadBtn(context),
+            SizedBox(width: _s(context, 12)),
+            Icon(Icons.wifi_rounded,
+                size: _s(context, 20), color: Colors.white70),
+            SizedBox(width: _s(context, 12)),
+            const _TvClock(compact: true),
+          ])));
 
   Widget _reloadBtn(BuildContext context) => TvTile(
         bare: true,
@@ -1992,9 +2100,21 @@ class _TvHomeState extends State<TvHome> {
             backgroundColor: _bg,
             body: Container(
                 decoration: _tvBgDeco,
-                child: Column(children: [
-                  _topBar(context),
-                  Expanded(child: pages),
+                child: Stack(children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: tab == 0 ? 0 : _s(context, 70),
+                      ),
+                      child: pages,
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: _topBar(context),
+                  ),
                 ]))));
   }
 }

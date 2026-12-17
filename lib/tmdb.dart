@@ -89,10 +89,31 @@ class Tmdb {
   }
 
   Future<String> backdropByTitle(String title) async {
-    final j = await _get('search/movie', {'query': title});
-    for (final e in (j['results'] as List)) {
+    final year = RegExp(r'\((\d{4})\)').firstMatch(title)?.group(1);
+    var q = title.replaceAll(RegExp(r'\(.*?\)|\[.*?\]'), ' ');
+    q = q.replaceAll(RegExp(r'^\s*[A-Za-z]{2,3}\s*[:\-]\s+'), '');
+    q = q.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (q.length < 2) return '';
+    List results = const [];
+    if (year != null) {
+      final j = await _get('search/movie', {'query': q, 'year': year});
+      results = (j['results'] as List?) ?? const [];
+    }
+    if (results.isEmpty) {
+      final j = await _get('search/movie', {'query': q});
+      results = (j['results'] as List?) ?? const [];
+    }
+    for (final e in results) {
       final b = e['backdrop_path'];
-      if (b != null) return 'https://image.tmdb.org/t/p/w1280$b';
+      if (b != null && '$b'.isNotEmpty) {
+        return 'https://image.tmdb.org/t/p/w1280$b';
+      }
+    }
+    for (final e in results) {
+      final p = e['poster_path'];
+      if (p != null && '$p'.isNotEmpty) {
+        return 'https://image.tmdb.org/t/p/w780$p';
+      }
     }
     return '';
   }
