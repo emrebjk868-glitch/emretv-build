@@ -6,7 +6,7 @@ import 'extras.dart';
 
 // Sadece TV: kumanda (yon tuslari + OK) ile gezilen detay sayfasi.
 
-const Color _fxRed = Color(0xFFE53935);
+Color get _fxRed => TvTheme.p.accent;
 
 BoxDecoration _fxLamp(bool f, double r,
         {bool strong = false, bool mark = false, bool flat = false}) =>
@@ -22,19 +22,19 @@ BoxDecoration _fxLamp(bool f, double r,
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
             color: f
-                ? const Color(0xFFFF5A4D)
+                ? TvTheme.p.soft
                 : flat
                     ? Colors.transparent
                     : mark
-                        ? const Color(0x99FF3B30)
+                        ? TvTheme.p.accent.withAlpha(0x99)
                         : strong
                             ? Colors.white38
                             : Colors.white24,
             width: f ? 2.5 : 1.5),
         boxShadow: f
-            ? const [
+            ? [
                 BoxShadow(
-                    color: Color(0xCCE50914),
+                    color: TvTheme.p.accent.withAlpha(0xCC),
                     blurRadius: 16,
                     offset: Offset(0, 6))
               ]

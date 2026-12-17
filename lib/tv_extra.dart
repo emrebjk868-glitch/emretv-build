@@ -7,62 +7,86 @@ Widget _tvChip(BuildContext c, String name, VoidCallback onTap,
   return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: TvTile(
+          bare: true,
           scale: 1.06,
           onTap: onTap,
-          builder: (c, f) => Container(
-              padding: EdgeInsets.symmetric(
-                  horizontal: _s(c, 18), vertical: _s(c, 8)),
-              decoration: BoxDecoration(
-                  color: f
-                      ? _red
-                      : on
-                          ? _red
-                          : const Color(0x14FFFFFF),
-                  borderRadius: BorderRadius.circular(24)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[
-                  Icon(icon,
-                      size: _s(c, 18),
-                      color: f ? Colors.white : Colors.white70),
-                  const SizedBox(width: 6),
-                ],
-                Text(name,
-                    style: TextStyle(
+          builder: (c, f) {
+            final p = TvTheme.p;
+            final fg = f
+                ? Colors.white
+                : on
+                    ? p.onBtn
+                    : dim
+                        ? Colors.white38
+                        : Colors.white;
+            final ic = f
+                ? Colors.white
+                : on
+                    ? p.onBtn
+                    : Colors.white70;
+            return Container(
+                padding: EdgeInsets.symmetric(
+                    horizontal: _s(c, 18), vertical: _s(c, 8)),
+                decoration: BoxDecoration(
+                    color: f
+                        ? _glass
+                        : on
+                            ? p.btn
+                            : const Color(0x14FFFFFF),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
                         color: f
-                            ? Colors.white
-                            : dim
-                                ? Colors.white38
-                                : Colors.white,
-                        fontSize: _s(c, 15),
-                        fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
-              ]))));
+                            ? _glow
+                            : on
+                                ? p.btnRing.withAlpha(0x59)
+                                : Colors.white12,
+                        width: f ? 2 : 1)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: _s(c, 18), color: ic),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(name,
+                      style: TextStyle(
+                          color: fg,
+                          fontSize: _s(c, 15),
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
+                ]));
+          }));
 }
 
 Widget _tvBtn(BuildContext c, String label, IconData icon, VoidCallback onTap,
     {bool danger = false}) {
   return TvTile(
+      bare: true,
       scale: 1.04,
       onTap: onTap,
-      builder: (c, f) => Container(
-          padding: EdgeInsets.symmetric(
-              horizontal: _s(c, 20), vertical: _s(c, 12)),
-          decoration: BoxDecoration(
-              color: f
-                  ? _red
-                  : danger
-                      ? const Color(0x55E53935)
-                      : const Color(0x14FFFFFF),
-              borderRadius: BorderRadius.circular(12)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon,
-                size: _s(c, 22), color: f ? Colors.white : Colors.white70),
-            const SizedBox(width: 10),
-            Text(label,
-                style: TextStyle(
-                    color: f ? Colors.white : Colors.white,
-                    fontSize: _s(c, 16),
-                    fontWeight: FontWeight.w600)),
-          ])));
+      builder: (c, f) {
+        final p = TvTheme.p;
+        return Container(
+            padding: EdgeInsets.symmetric(
+                horizontal: _s(c, 20), vertical: _s(c, 12)),
+            decoration: BoxDecoration(
+                color: f
+                    ? _glass
+                    : danger
+                        ? p.accent.withAlpha(0x55)
+                        : const Color(0x14FFFFFF),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: f ? _glow : Colors.white12,
+                    width: f ? 2 : 1)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon,
+                  size: _s(c, 22), color: f ? Colors.white : Colors.white70),
+              const SizedBox(width: 10),
+              Text(label,
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: _s(c, 16),
+                      fontWeight: FontWeight.w600)),
+            ]));
+      });
 }
 
 // Favori siralama: yukari/asagi gez, OK ile tut, yukari/asagi ile tasi, OK ile birak
@@ -170,13 +194,9 @@ class _TvFavOrderState extends State<TvFavOrder> {
                                         padding: EdgeInsets.symmetric(
                                             horizontal: _s(c, 16)),
                                         decoration: BoxDecoration(
-                                            color: on
-                                                ? (grab
-                                                    ? _red
-                                                    : Colors.white)
-                                                : const Color(0x14FFFFFF),
-                                            borderRadius:
-                                                BorderRadius.circular(10)),
+                                            color: on ? (grab ? TvTheme.p.btn : _glass) : const Color(0x14FFFFFF),
+                                            border: on ? Border.all(color: grab ? TvTheme.p.btnRing : _glow, width: grab ? 2 : 1.8) : null,
+                                            borderRadius: BorderRadius.circular(10)),
                                         child: Row(children: [
                                           Icon(
                                               const [
@@ -185,11 +205,7 @@ class _TvFavOrderState extends State<TvFavOrder> {
                                                 Icons.video_library_rounded
                                               ][it.kind.index],
                                               size: _s(c, 22),
-                                              color: on
-                                                  ? (grab
-                                                      ? Colors.white
-                                                      : Colors.black)
-                                                  : Colors.white54),
+                                              color: on ? (grab ? TvTheme.p.onBtn : Colors.white) : Colors.white54),
                                           const SizedBox(width: 14),
                                           Expanded(
                                               child: Text(it.name,
@@ -197,11 +213,7 @@ class _TvFavOrderState extends State<TvFavOrder> {
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                      color: on
-                                                          ? (grab
-                                                              ? Colors.white
-                                                              : Colors.black)
-                                                          : Colors.white,
+                                                      color: on ? (grab ? TvTheme.p.onBtn : Colors.white) : Colors.white,
                                                       fontSize: _s(c, 17)))),
                                           if (on)
                                             Icon(
@@ -209,9 +221,7 @@ class _TvFavOrderState extends State<TvFavOrder> {
                                                     ? Icons.unfold_more_rounded
                                                     : Icons.drag_handle_rounded,
                                                 size: _s(c, 22),
-                                                color: grab
-                                                    ? Colors.white
-                                                    : Colors.black54),
+                                                color: grab ? TvTheme.p.onBtn : Colors.white70),
                                         ]));
                                   })),
                     ]))));
@@ -250,6 +260,72 @@ class _TvSettingsState extends State<TvSettings> {
     say('PIN kaldırıldı');
   }
 
+  Widget _themeCard(BuildContext c, TvPalette p) {
+    final on = TvTheme.id == p.id;
+    return TvTile(
+        bare: true,
+        scale: 1.04,
+        onTap: () async {
+          await TvTheme.set(p.id);
+          if (mounted) setState(() {});
+        },
+        builder: (c, f) => Container(
+            width: _s(c, 270),
+            padding: EdgeInsets.all(_s(c, 14)),
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [p.bgTop, p.bg]),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: f ? p.ring : (on ? p.mark : Colors.white24),
+                    width: f ? 2.5 : (on ? 2 : 1)),
+                boxShadow: f
+                    ? [BoxShadow(color: p.ring.withAlpha(0x3D), blurRadius: 12)]
+                    : null),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                    width: _s(c, 22),
+                    height: _s(c, 22),
+                    decoration:
+                        BoxDecoration(color: p.btn, shape: BoxShape.circle)),
+                SizedBox(width: _s(c, 6)),
+                Container(
+                    width: _s(c, 22),
+                    height: _s(c, 22),
+                    decoration:
+                        BoxDecoration(color: p.mark, shape: BoxShape.circle)),
+                SizedBox(width: _s(c, 6)),
+                Container(
+                    width: _s(c, 22),
+                    height: _s(c, 22),
+                    decoration:
+                        BoxDecoration(color: p.glass, shape: BoxShape.circle)),
+                const Spacer(),
+                if (on)
+                  Icon(Icons.check_circle_rounded,
+                      size: _s(c, 22), color: p.mark),
+              ]),
+              SizedBox(height: _s(c, 12)),
+              Text(p.name,
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: _s(c, 17),
+                      fontWeight: FontWeight.w800)),
+              SizedBox(height: _s(c, 4)),
+              Text(p.desc,
+                  style: TextStyle(color: Colors.white60, fontSize: _s(c, 12.5))),
+            ])));
+  }
+
+  Widget _themePanel(BuildContext c) => Wrap(spacing: 16, runSpacing: 16, children: [
+        for (final p in TvTheme.all) _themeCard(c, p),
+      ]);
+
+  int _sec = 0;
+
   Future<void> _checkNow() async {
     say('Kontrol ediliyor...');
     try {
@@ -273,7 +349,7 @@ class _TvSettingsState extends State<TvSettings> {
   Widget build(BuildContext context) => Padding(
       padding: EdgeInsets.fromLTRB(
           _s(context, 40), _s(context, 28), _s(context, 40), 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Ayarlar',
             style: TextStyle(
                 color: Colors.white,
@@ -283,8 +359,13 @@ class _TvSettingsState extends State<TvSettings> {
         Text('Gizli kategorileri düzenlemek için PIN sorulur.',
             style:
                 TextStyle(color: Colors.white54, fontSize: _s(context, 15))),
-        SizedBox(height: _s(context, 22)),
-        Wrap(spacing: 14, runSpacing: 14, children: [
+        SizedBox(height: _s(context, 18)),
+        Row(children: [
+          _tvChip(context, 'Genel', () => setState(() => _sec = 0), on: _sec == 0),
+          _tvChip(context, 'Temalar', () => setState(() => _sec = 1), on: _sec == 1),
+        ]),
+        SizedBox(height: _s(context, 18)),
+        if (_sec == 1) _themePanel(context) else Wrap(spacing: 14, runSpacing: 14, children: [
           _tvBtn(
               context,
               Store.pin().isEmpty ? 'PIN belirle' : 'PIN değiştir',
@@ -306,7 +387,7 @@ class _TvSettingsState extends State<TvSettings> {
               () => Notifier.test().then(say)),
           _tvBtn(
               context,
-              'Doğrudan video çıkışı: ${(Store.prefs.getBool('tv_embed') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
+              'Doğrudan video çıkışı: ${(Store.prefs.getBool('tv_embed') ?? true) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.hd_rounded, () async {
             final v = !(Store.prefs.getBool('tv_embed') ?? true);
             await Store.prefs.setBool('tv_embed', v);
@@ -317,7 +398,7 @@ class _TvSettingsState extends State<TvSettings> {
           }),
           _tvBtn(
               context,
-              'Canlı yayın doğrudan çıkış: ${(Store.prefs.getBool('tv_embed_live') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
+              'Canlı yayın doğrudan çıkış: ${(Store.prefs.getBool('tv_embed_live') ?? true) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.live_tv_rounded, () async {
             final v = !(Store.prefs.getBool('tv_embed_live') ?? true);
             await Store.prefs.setBool('tv_embed_live', v);
@@ -329,14 +410,14 @@ class _TvSettingsState extends State<TvSettings> {
           _tvBtn(context, 'Çıkış yap', Icons.logout_rounded, _logout,
               danger: true),
         ]),
-      ]));
+      ])));
 }
 
 // Tum Material dugmelerde TV odak cercevesi
 final ButtonStyle tvFocusStyle = ButtonStyle(
     side: MaterialStateProperty.resolveWith<BorderSide?>((s) =>
         s.contains(MaterialState.focused)
-            ? const BorderSide(color: Colors.white, width: 3)
+            ? BorderSide(color: TvTheme.p.ring, width: 2)
             : null));
 
 

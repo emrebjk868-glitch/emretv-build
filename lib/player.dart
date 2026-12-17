@@ -1,4 +1,5 @@
 import 'dart:math' as nm;
+import 'tv_theme.dart';
 import 'dart:async';
 import 'btns.dart';
 import 'dart:convert';
@@ -1297,13 +1298,13 @@ class _TvHudOverlay extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 8),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xE0140609), Color(0xE0260A10)]),
+          colors: [TvTheme.p.hudA, TvTheme.p.hudB]),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0x40FF3B30)),
-        boxShadow: const [BoxShadow(color: Color(0x33E50914), blurRadius: 18)],
+        border: Border.all(color: TvTheme.p.accent.withAlpha(0x40)),
+        boxShadow: [BoxShadow(color: TvTheme.p.accent.withAlpha(0x33), blurRadius: 18)],
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1312,12 +1313,12 @@ class _TvHudOverlay extends StatelessWidget {
                           SliderTheme(
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 3,
-                              activeTrackColor: const Color(0xFFE53935),
+                              activeTrackColor: TvTheme.p.mark,
                               inactiveTrackColor: Colors.white24,
                               thumbColor: Colors.white,
                               thumbShape: const RoundSliderThumbShape(
                                   enabledThumbRadius: 6.5),
-          overlayColor: const Color(0x33E50914),
+          overlayColor: TvTheme.p.mark.withAlpha(0x33),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
                             ),
                             child: Slider(
@@ -1340,9 +1341,9 @@ class _TvHudOverlay extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             if (live)
-                              const Text('● CANLI',
+                              Text('● CANLI',
                                   style: TextStyle(
-                                      color: Colors.redAccent,
+                                      color: TvTheme.p.soft,
                                       fontWeight: FontWeight.bold))
                             else
                               Text.rich(
@@ -1359,8 +1360,8 @@ class _TvHudOverlay extends StatelessWidget {
                             const Spacer(),
                             TextButton(
               style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFFF6A5E),
-                  backgroundColor: const Color(0x1FFF3B30),
+                  foregroundColor: TvTheme.p.soft,
+                  backgroundColor: TvTheme.p.accent.withAlpha(0x1F),
                   shape: const StadiumBorder(),
                   minimumSize: const Size(46, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 12)),
@@ -1473,7 +1474,7 @@ class _TvBar extends StatelessWidget {
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 14 * w, vertical: 8 * w),
             decoration: BoxDecoration(
-                color: const Color(0xCC0A0E17),
+                color: TvTheme.p.hudA.withAlpha(0xCC),
                 borderRadius: BorderRadius.circular(12 * w),
                 border: Border.all(color: const Color(0x33FFFFFF))),
             child: Text('▲ Seçenekler',
@@ -1492,10 +1493,10 @@ class _TvBar extends StatelessWidget {
               padding:
                   EdgeInsets.symmetric(horizontal: 22 * w, vertical: 10 * w),
               decoration: BoxDecoration(
-                  color: const Color(0xE60A0E17),
+                  color: TvTheme.p.hudA.withAlpha(0xE6),
                   borderRadius: BorderRadius.circular(14 * w),
                   border: Border.all(
-                      color: const Color(0x80E53935), width: 1.5)),
+                      color: TvTheme.p.accent.withAlpha(0x80), width: 1.5)),
               child: Text('${seekAcc > 0 ? '+' : ''}$seekAcc sn',
                   style: TextStyle(
                       color: Colors.white,
@@ -1525,8 +1526,8 @@ class _TvBar extends StatelessWidget {
                     padding: EdgeInsets.symmetric(
                         horizontal: 20 * w, vertical: 15 * w),
                     decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                            colors: [Color(0xE00A0E17), Color(0xF0121826)]),
+                        gradient: LinearGradient(
+                            colors: [TvTheme.p.hudA.withAlpha(0xE0), TvTheme.p.hudB.withAlpha(0xF0)]),
                         borderRadius: BorderRadius.circular(18 * w),
                         border: Border.all(
                             color: const Color(0x3DFFFFFF), width: 1.2)),
@@ -1534,7 +1535,7 @@ class _TvBar extends StatelessWidget {
                       Container(
                           width: 4 * w,
                           height: 88 * w,
-                          color: const Color(0xFFE53935)),
+                          color: TvTheme.p.mark),
                       SizedBox(width: 14 * w),
                       Container(
                           width: 64 * w,
@@ -1584,9 +1585,9 @@ class _TvBar extends StatelessWidget {
                                       live
                                           ? 'CANLI'
                                           : (isSeries ? 'DİZİ' : 'FİLM'),
-                                      bg: const Color(0x33EF4444),
-                                      bd: const Color(0x80EF4444),
-                                      fg: const Color(0xFFFECACA),
+                                      bg: TvTheme.p.accent.withAlpha(0x33),
+                                      bd: TvTheme.p.accent.withAlpha(0x80),
+                                      fg: TvTheme.p.soft,
                                       ic: live
                                           ? Icons.fiber_manual_record_rounded
                                           : (isSeries
@@ -1636,8 +1637,8 @@ class _TvBar extends StatelessWidget {
                                             minHeight: 7 * w,
                                             backgroundColor: Colors.white24,
                                             valueColor:
-                                                const AlwaysStoppedAnimation(
-                                                    Color(0xFFE53935))))),
+                                                AlwaysStoppedAnimation(
+                                                    TvTheme.p.mark)))),
                                 SizedBox(width: 10 * w),
                                 Text('-${_f(rem)} / ${_f(dur)}',
                                     style: TextStyle(
@@ -1886,14 +1887,14 @@ class _NextPillState extends State<_NextPill>
           width: 270,
           height: 50,
           decoration: BoxDecoration(
-              color: const Color(0xFF5C0A16),
+              color: TvTheme.p.accentDeep,
               borderRadius: BorderRadius.circular(30),
-              boxShadow: const [
-                BoxShadow(color: Color(0xB3FFFFFF), blurRadius: 16, spreadRadius: 1)
+              boxShadow: [
+                BoxShadow(color: TvTheme.p.ring.withAlpha(0x55), blurRadius: 10)
               ]),
           foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white, width: 2.5)),
+              border: Border.all(color: TvTheme.p.ring, width: 2.5)),
           child: ClipRRect(
               borderRadius: BorderRadius.circular(30),
               child: CustomPaint(
@@ -1924,8 +1925,8 @@ class _WaterPainter extends CustomPainter {
       canvas.drawPath(path, Paint()..color = color);
     }
 
-    wave(2.4, 6, const Color(0x80D9304A));
-    wave(0, 0, const Color(0xFFB5142E));
+    wave(2.4, 6, TvTheme.p.waveA);
+    wave(0, 0, TvTheme.p.waveB);
   }
 
   @override

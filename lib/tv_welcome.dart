@@ -162,7 +162,7 @@ class _TvWelcomeState extends State<TvWelcome>
                   borderRadius: BorderRadius.circular(40),
                   border: Border.all(
                       color: f
-                          ? const Color(0xFFFF5A4D)
+                          ? TvTheme.p.soft
                           : Colors.white24,
                       width: f ? 2.5 : 1.5),
                   boxShadow: [
@@ -215,7 +215,7 @@ class _TvWelcomeState extends State<TvWelcome>
                 TextSpan(
                     text: 'TV',
                     style: TextStyle(
-                        color: const Color(0xFFFF3B30),
+                        color: TvTheme.p.accent.withAlpha(0xFF),
                         fontSize: _s(context, 28),
                         fontWeight: FontWeight.w700)),
               ])),
@@ -269,7 +269,7 @@ class _TvAccDialog extends StatelessWidget {
                       : const [Color(0xCC0B0B0E), Color(0xCC14141A)]),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
-                  color: f ? const Color(0xFFFF5A4D) : Colors.white24,
+                  color: f ? TvTheme.p.soft : Colors.white24,
                   width: f ? 2.5 : 1.5)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: _s(c, 20), color: Colors.white),

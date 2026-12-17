@@ -108,14 +108,13 @@ class _TvLiveState extends State<TvLive> {
 
   Widget _editTile(BuildContext c) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TvTile(glowColor: Colors.white, 
-          scale: 1.03,
+      child: TvTile(scale: 1.03,
           onTap: _toggleEdit,
           builder: (c, f) => Container(
               padding:
                   EdgeInsets.symmetric(horizontal: 14, vertical: _s(c, 12)),
               decoration: BoxDecoration(
-                  color: f ? _red : const Color(0x33E53935),
+                  color: f ? _glass : const Color(0x14FFFFFF),
                   borderRadius: BorderRadius.circular(10)),
               child: Row(children: [
                 Icon(edit ? Icons.check_rounded : Icons.tune_rounded,
@@ -239,14 +238,13 @@ class _TvLiveState extends State<TvLive> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
         Expanded(
-            child: TvTile(glowColor: Colors.white, 
-                scale: 1.03,
+            child: TvTile(scale: 1.03,
                 onTap: () => _ok(it),
                 onFocus: () => _focus(it),
                 builder: (c, f) => Container(
                     padding: EdgeInsets.all(_s(c, 8)),
                     decoration: BoxDecoration(
-                        color: f ? null : const Color(0x14FFFFFF), gradient: f ? const LinearGradient(colors: [Color(0xFFFFA45E), Color(0xFFFF7F36)]) : null, borderRadius: BorderRadius.circular(12)),
+                        color: f ? null : const Color(0x14FFFFFF), gradient: f ? LinearGradient(stops: const [0.0, 0.0085, 0.0085, 1.0], colors: [_mark, _mark, _glass, _glass]) : null, borderRadius: BorderRadius.circular(12)),
  child: Row(children: [
                       SizedBox(
                           width: _s(c, 48),
@@ -258,12 +256,11 @@ class _TvLiveState extends State<TvLive> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                  color: f ? const Color(0xFF2A0F06) : Colors.white,
+                                  color: Colors.white,
                                   fontSize: _s(c, 16)))),
                     ])))),
         const SizedBox(width: 6),
-        TvTile(glowColor: Colors.white, 
-            scale: 1.15,
+        TvTile(scale: 1.15,
             onTap: () async {
               await Store.toggle(it);
               if (!mounted) return;
@@ -274,8 +271,7 @@ class _TvLiveState extends State<TvLive> {
             builder: (c, f) => Container(
                 padding: EdgeInsets.all(_s(c, 10)),
                 decoration: BoxDecoration(
-                    color: f ? _red : const Color(0x14FFFFFF),
-                    shape: BoxShape.circle),
+                    color: f ? _glass : const Color(0x14FFFFFF), shape: BoxShape.circle),
                 child: Icon(
                     Store.isFavorite(it)
                         ? Icons.star_rounded
@@ -297,15 +293,14 @@ class _TvLiveState extends State<TvLive> {
         child: it == null
             ? _msg('Bir kanal seç')
             : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                TvTile(glowColor: Colors.white, 
-                    scale: 1.04,
+                TvTile(bare: true, scale: 1.04,
                     onTap: () => _ok(it),
                     builder: (c, f) => Container(
                         decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                                 color: f ? _red : Colors.transparent,
-                                width: 3)),
+                                width: 2)),
                         child: ClipRRect(
                             borderRadius: BorderRadius.circular(9),
                             child: AspectRatio(
@@ -348,8 +343,7 @@ class _TvLiveState extends State<TvLive> {
                   final on = (_focusCat ?? cat?.id) == k.id;
                   return Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: TvTile(glowColor: Colors.white, 
-                          scale: 1.03,
+                      child: TvTile(scale: 1.03,
                           onTap: () {
                             if (edit) {
                               _hideToggle(k);
@@ -364,7 +358,7 @@ class _TvLiveState extends State<TvLive> {
                               padding: EdgeInsets.symmetric(
                                   horizontal: 14, vertical: _s(c, 12)),
                               decoration: BoxDecoration(
-                                  color: f ? const Color(0xFFE0412E) : null, gradient: (!f && on) ? const LinearGradient(stops: [0.0, 0.02, 0.02, 1.0], colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x26FFFFFF), Color(0x26FFFFFF)]) : null, borderRadius: BorderRadius.circular(12)),
+                                  color: f ? _glass : null, gradient: (!f && on) ? LinearGradient(stops: const [0.0, 0.014, 0.014, 1.0], colors: [_mark, _mark, const Color(0x26FFFFFF), const Color(0x26FFFFFF)]) : null, borderRadius: BorderRadius.circular(12)),
                               child: Text(k.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -678,9 +672,9 @@ class _TvFullState extends State<_TvFull> {
                           stream: widget.o.player.stream.buffering,
                           initialData: widget.o.player.state.buffering,
                           builder: (_, bs) => (bs.data == true)
-                              ? const Center(
+                              ? Center(
                                   child:
-                                      CircularProgressIndicator(color: _red))
+                                      CircularProgressIndicator(color: _mark))
                               : const SizedBox.shrink()))),
               Positioned(
                   left: _s(context, 36),
@@ -699,9 +693,9 @@ class _TvFullState extends State<_TvFull> {
                                       horizontal: _s(context, 20),
                                       vertical: _s(context, 16)),
                                   decoration: BoxDecoration(
-                                      gradient: const LinearGradient(colors: [
-                                        Color(0xD90A0E17),
-                                        Color(0xE8121826)
+                                      gradient: LinearGradient(colors: [
+                                        TvTheme.p.hudA.withAlpha(0xD9),
+                                        TvTheme.p.hudB.withAlpha(0xE8)
                                       ]),
                                       borderRadius: BorderRadius.circular(
                                           _s(context, 18)),
@@ -775,18 +769,15 @@ class _TvFullState extends State<_TvFull> {
                                                           bg: b
                                                               ? const Color(
                                                                   0x33F59E0B)
-                                                              : const Color(
-                                                                  0x33EF4444),
+                                                              : TvTheme.p.accent.withAlpha(0x33),
                                                           bd: b
                                                               ? const Color(
                                                                   0x80F59E0B)
-                                                              : const Color(
-                                                                  0x80EF4444),
+                                                              : TvTheme.p.accent.withAlpha(0x80),
                                                           fg: b
                                                               ? const Color(
                                                                   0xFFFDE68A)
-                                                              : const Color(
-                                                                  0xFFFECACA),
+                                                              : TvTheme.p.soft,
                                                           ic: Icons
                                                               .fiber_manual_record_rounded);
                                                     }),
@@ -827,12 +818,12 @@ class _TvFullState extends State<_TvFull> {
                     bottom: 0,
                     width: _s(context, 380),
                     child: Container(
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                             gradient: LinearGradient(
-                                colors: [Color(0xF00B0507), Color(0xCC14080C)]),
+                                colors: [TvTheme.p.hudA, TvTheme.p.hudB]),
                             border: Border(
                                 right: BorderSide(
-                                    color: Color(0x66E53935), width: 1.5))),
+                                    color: TvTheme.p.accent.withAlpha(0x66), width: 1.5))),
                         padding: EdgeInsets.fromLTRB(
                             _s(context, 20),
                             _s(context, 24),
@@ -867,8 +858,7 @@ class _TvFullState extends State<_TvFull> {
                                                 color: cur
                                                     ? _red
                                                     : on
-                                                        ? const Color(
-                                                            0x33E53935)
+                                                        ? TvTheme.p.accent.withAlpha(0x33)
                                                         : const Color(
                                                             0x14FFFFFF),
                                                 borderRadius:

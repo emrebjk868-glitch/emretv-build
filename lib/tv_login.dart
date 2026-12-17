@@ -120,8 +120,8 @@ class _TvLoginState extends State<TvLogin> {
                       borderSide: const BorderSide(color: Color(0x26FFFFFF))),
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
-                      borderSide: const BorderSide(
-                          color: Color(0xFFE53935), width: 2)))));
+                      borderSide: BorderSide(
+                          color: TvTheme.p.accent, width: 2)))));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -169,7 +169,7 @@ class _TvLoginState extends State<TvLogin> {
                                     : const [Color(0xCC0B0B0E), Color(0xCC14141A)]),
                             borderRadius: BorderRadius.circular(40),
                             border: Border.all(
-                                color: f ? const Color(0xFFFF5A4D) : Colors.white24,
+                                color: f ? TvTheme.p.soft : Colors.white24,
                                 width: f ? 2.5 : 1.5),
                             boxShadow: [
                               BoxShadow(
