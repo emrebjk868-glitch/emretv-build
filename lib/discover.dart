@@ -320,7 +320,7 @@ class _DiscoverState extends State<DiscoverScreen> {
   }
 
   Widget card(TItem t) {
-    const empty = ColoredBox(
+    final empty = ColoredBox(
         color: TvTheme.p.surface, child: Center(child: Icon(Icons.movie)));
     return _FocusFrame(
         onTap: () => showTmdbDetail(context, widget.x, t),

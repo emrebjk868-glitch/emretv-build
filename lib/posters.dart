@@ -27,7 +27,7 @@ class Poster extends StatelessWidget {
   const Poster(this.item, this.onTap, {super.key});
   @override
   Widget build(BuildContext context) {
-    const empty = ColoredBox(
+    final empty = ColoredBox(
         color: TvTheme.p.surface, child: Center(child: Icon(Icons.movie)));
     return FadeSlide(
         child: PressScale(
