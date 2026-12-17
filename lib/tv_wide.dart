@@ -98,6 +98,8 @@ class TvWideRow extends StatefulWidget {
 
 class _TvWideRowState extends State<TvWideRow> {
   final Map<String, FocusNode> _card = {}, _del = {};
+  final Set<String> _hidden = {};
+  bool _cleared = false;
 
   FocusNode _c(Item i) =>
       _card.putIfAbsent(i.key, () => FocusNode(debugLabel: 'wide-c-${i.key}'));
@@ -133,12 +135,12 @@ class _TvWideRowState extends State<TvWideRow> {
     super.dispose();
   }
 
-  Future<void> _remove(int i) async {
-    final items = widget.items;
-    if (i < 0 || i >= items.length) return;
-    final nextKey =
-        items.length > 1 ? items[i + 1 < items.length ? i + 1 : i - 1].key : null;
-    await Store.removeRecent(items[i]);
+  Future<void> _remove(Item item, List<Item> visible, int i) async {
+    final nextKey = visible.length > 1
+        ? visible[i + 1 < visible.length ? i + 1 : i - 1].key
+        : null;
+    setState(() => _hidden.add(item.key));
+    await Store.removeRecent(item);
     Refresh.tick.value++;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final n = nextKey == null ? null : _card[nextKey];
@@ -150,7 +152,10 @@ class _TvWideRowState extends State<TvWideRow> {
   Widget build(BuildContext context) {
     final cw = _s(context, 300);
     final ch = cw * 9 / 16;
-    final items = widget.items;
+    final items = _cleared
+        ? const <Item>[]
+        : widget.items.where((e) => !_hidden.contains(e.key)).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
     return TvRowNav(
         hasHead: true,
         builder: (c0, head) => Column(
@@ -172,6 +177,7 @@ class _TvWideRowState extends State<TvWideRow> {
                             focusNode: head,
                             scale: 1.06,
                             onTap: () async {
+                              setState(() => _cleared = true);
                               await Store.clearRecent();
                               Refresh.tick.value++;
                             },
@@ -245,7 +251,7 @@ class _TvWideRowState extends State<TvWideRow> {
                                                   TvTile(
                                                       focusNode: cardNode,
                                                       scale: 1.06,
-                                                      onLong: () => _remove(i),
+                                                      onLong: () => _remove(it, items, i),
                                                       onTap: () async {
                                                         await openItem(
                                                             context, widget.x, it);
@@ -309,7 +315,7 @@ class _TvWideRowState extends State<TvWideRow> {
                                                     TvTile(
                                                         focusNode: delNode,
                                                         scale: 1.15,
-                                                        onTap: () => _remove(i),
+                                                        onTap: () => _remove(it, items, i),
                                                         builder: (c3, f) =>
                                                             Container(
                                                                 width: _s(c3, 28),

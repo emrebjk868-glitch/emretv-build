@@ -1036,18 +1036,18 @@ class _TvHeroState extends State<TvHero> {
                 ]));
           });
 
-  Widget _pill(String t) => Container(
+  Widget _pill(String t, {Color? bg, Color? border, Color? fg}) => Container(
       margin: EdgeInsets.only(right: _s(context, 8)),
       padding: EdgeInsets.symmetric(
-          horizontal: _s(context, 12), vertical: _s(context, 4)),
+          horizontal: _s(context, 12), vertical: _s(context, 5)),
       decoration: BoxDecoration(
-          color: Colors.white12,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white24)),
+          color: bg ?? const Color(0x99161A24),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: border ?? Colors.white24, width: 1)),
       child: Text(t,
           style: TextStyle(
-              color: Colors.white,
-              fontSize: _s(context, 12),
+              color: fg ?? Colors.white,
+              fontSize: _s(context, 12.5),
               fontWeight: FontWeight.w700)));
 
   Widget _background(Item item, _HeroMeta h) {
@@ -1083,118 +1083,135 @@ class _TvHeroState extends State<TvHero> {
     final rating = h.rating > 0 ? h.rating : item.score;
     final quality = h.quality.isNotEmpty ? h.quality : _findQuality(item, const {});
     final year = h.year.isNotEmpty ? h.year : (Extras.year(item) > 0 ? '${Extras.year(item)}' : '');
-    return TvRowNav(builder: (c0, _) => SizedBox(
-            height: _s(context, 360),
-            child: Stack(fit: StackFit.expand, children: [
-              ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (r) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
-                      stops: [0.0, 0.42, 1.0]).createShader(r),
-                  child: Stack(fit: StackFit.expand, children: [
-                    AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 550),
-                        child: KeyedSubtree(
-                      key: ValueKey(item.key),
-                      child: _background(item, h))),
-                    const DecoratedBox(
-                        decoration: BoxDecoration(
-                            gradient: LinearGradient(colors: [
-                Color(0xE6000000),
-                Color(0x99000000),
-                Color(0x00000000)
-              ], stops: [
-                      0,
-                      0.38,
-                      0.75
-                    ]))),
-                  ])),
-              Positioned(
-                  left: _s(context, 40),
-                  top: _s(context, 56),
-                  width: _s(context, 560),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('YENİ EKLENEN FİLMLER',
-                            style: TextStyle(
-                                color: TvTheme.p.soft,
-                                fontSize: _s(context, 13),
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1)),
-                        SizedBox(height: _s(context, 8)),
-                        Text(item.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: _s(context, 38),
-                                fontWeight: FontWeight.w900,
-                                height: 1.1)),
-                        SizedBox(height: _s(context, 12)),
-                        Wrap(
-                          spacing: 0,
-                          runSpacing: _s(context, 6),
-                          children: [
-                            if (year.isNotEmpty) _pill(year),
-                            if (h.genre.isNotEmpty) _pill(h.genre),
-                            if (h.duration.isNotEmpty) _pill(h.duration),
-                            if (rating > 0)
-                              _pill('★ ${rating.toStringAsFixed(1)}'),
-                            if (quality.isNotEmpty) _pill(quality),
-                          ],
+    final qLabel = quality == '4K' ? '4K UHD' : quality;
+    return TvRowNav(
+      builder: (c0, _) => Focus(
+        canRequestFocus: false,
+        onFocusChange: (f) => _focused = f,
+        child: SizedBox(
+          height: _s(context, 420),
+          child: Stack(fit: StackFit.expand, children: [
+            ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+                stops: [0.0, 0.58, 1.0],
+              ).createShader(r),
+              child: Stack(fit: StackFit.expand, children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 550),
+                  child: KeyedSubtree(
+                    key: ValueKey(item.key),
+                    child: _background(item, h),
+                  ),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xEE080B10),
+                        Color(0xAD080B10),
+                        Color(0x11080B10),
+                      ],
+                      stops: [0.0, 0.42, 0.80],
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            Positioned(
+              left: _s(context, 44),
+              top: _s(context, 46),
+              width: _s(context, 600),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: _s(context, 12), vertical: _s(context, 4)),
+                    decoration: BoxDecoration(
+                      color: const Color(0x66121620),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white30, width: 1),
+                    ),
+                    child: Text(
+                      'YENİ EKLENEN FİLMLER',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(0xDC),
+                        fontSize: _s(context, 11.5),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: _s(context, 14)),
+                  Text(
+                    item.title.toUpperCase(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: _s(context, 46),
+                      fontWeight: FontWeight.w900,
+                      height: 1.04,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  SizedBox(height: _s(context, 14)),
+                  Wrap(
+                    spacing: 0,
+                    runSpacing: _s(context, 6),
+                    children: [
+                      if (year.isNotEmpty) _pill(year),
+                      if (rating > 0)
+                        _pill(
+                          '★ ${rating.toStringAsFixed(1)}',
+                          bg: const Color(0x2EFFC857),
+                          border: const Color(0x88FFC857),
+                          fg: const Color(0xFFFFD166),
                         ),
-                        SizedBox(height: _s(context, 12)),
-                        SizedBox(
-                            height: _s(context, 46),
-                            child: Text(h.plot,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: _s(context, 15)))),
-                        SizedBox(height: _s(context, 16)),
-                        Row(children: [
-                          _button('Şimdi izle', Icons.play_arrow_rounded, true,
-                              () => _play(item)),
-                          SizedBox(width: _s(context, 14)),
-                          Focus(
-                              canRequestFocus: false,
-                              skipTraversal: true,
-                              onKeyEvent: (node, e) {
-                                if (e is KeyDownEvent &&
-                                    e.logicalKey ==
-                                        LogicalKeyboardKey.arrowRight) {
-                                  _step(1);
-                                  return KeyEventResult.handled;
-                                }
-                                return KeyEventResult.ignored;
-                              },
-                              child: _button('Daha fazla bilgi',
-                                  Icons.info_outline_rounded, false,
-                                  () => _detail(item))),
-                        ]),
-                      ])),
-              Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: _s(context, 12),
-                  child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < widget.items.length; i++)
-                          Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 4),
-                              width: _s(context, i == n ? 28 : 8),
-                              height: _s(context, 8),
-                              decoration: BoxDecoration(
-                                  color: i == n ? _mark : Colors.white30,
-                                  borderRadius: BorderRadius.circular(8)))
-                      ])),
-              
-            ])));
+                      if (qLabel.isNotEmpty)
+                        _pill(
+                          qLabel,
+                          bg: const Color(0x2E3B82F6),
+                          border: const Color(0x8860A5FA),
+                          fg: const Color(0xFF93C5FD),
+                        ),
+                      if (h.genre.isNotEmpty) _pill(h.genre),
+                      if (h.duration.isNotEmpty) _pill(h.duration),
+                    ],
+                  ),
+                  if (h.plot.isNotEmpty) ...[
+                    SizedBox(height: _s(context, 14)),
+                    Text(
+                      h.plot,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: _s(context, 15),
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: _s(context, 22)),
+                  Row(children: [
+                    _button('Şimdi izle', Icons.play_arrow_rounded, true,
+                        () => _play(item)),
+                    SizedBox(width: _s(context, 14)),
+                    _button('Daha fazla bilgi', Icons.info_outline_rounded,
+                        false, () => _detail(item)),
+                  ]),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

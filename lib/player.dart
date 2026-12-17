@@ -17,6 +17,16 @@ import 'title_logo.dart';
 import 'subs.dart';
 import 'exo.dart';
 
+OverlayEntry? _playerSayEntry;
+Timer? _playerSayTimer;
+
+void _hidePlayerSay() {
+  _playerSayTimer?.cancel();
+  _playerSayTimer = null;
+  _playerSayEntry?.remove();
+  _playerSayEntry = null;
+}
+
 class PlayerScreen extends StatefulWidget {
   final String url;
   final Item item;
@@ -491,34 +501,59 @@ class _PlayerState extends State<PlayerScreen> {
 
   void say(String m) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _hidePlayerSay();
+    _playerSayEntry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        right: 28,
+        bottom: 28,
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xD90E1118),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white24, width: 1),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: TvTheme.p.accent,
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [TvTheme.p.accent, TvTheme.p.accentDeep])),
-                  child: Icon(
-                      m.contains('devam')
-                          ? Icons.play_arrow_rounded
-                          : Icons.check_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Text(
+                    m,
+                    style: const TextStyle(
                       color: Colors.white,
-                      size: 18)),
-              const SizedBox(width: 10),
-              Flexible(child: Text(m)),
-            ]),
-            duration: const Duration(seconds: 4),
-            behavior: SnackBarBehavior.floating,
-            margin: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                bottom: MediaQuery.of(context).size.height - 100)));
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_playerSayEntry!);
+    _playerSayTimer = Timer(const Duration(seconds: 3), _hidePlayerSay);
   }
 
   void watchQuality() {
