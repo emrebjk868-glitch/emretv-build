@@ -121,11 +121,14 @@ class _TvLoginState extends State<TvLogin> {
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
                       borderSide: BorderSide(
-                          color: TvTheme.p.accent, width: 2)))));
+                          color: TvTheme.p.ring, width: 2)))));
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      body: Center(
+      backgroundColor: _bg,
+      body: Container(
+          decoration: _tvBgDeco,
+          child: Center(
           child: SizedBox(
               width: _s(context, 640),
               child: SingleChildScrollView(
@@ -142,7 +145,7 @@ class _TvLoginState extends State<TvLogin> {
                           fontWeight: FontWeight.w800)),
                   Text('TV',
                       style: TextStyle(
-                          color: _red,
+                          color: _soft,
                           fontSize: _s(context, 44),
                           fontWeight: FontWeight.w800)),
                 ]),
@@ -165,18 +168,26 @@ class _TvLoginState extends State<TvLogin> {
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: f
-                                    ? const [Color(0xF03A0A10), Color(0xF0B0121E)]
-                                    : const [Color(0xCC0B0B0E), Color(0xCC14141A)]),
+                                    ? [
+                                        TvTheme.p.accentDeep.withAlpha(0xF0),
+                                        TvTheme.p.accent.withAlpha(0xF0)
+                                      ]
+                                    : [
+                                        TvTheme.p.bg.withAlpha(0xCC),
+                                        TvTheme.p.surface.withAlpha(0xCC)
+                                      ]),
                             borderRadius: BorderRadius.circular(40),
                             border: Border.all(
-                                color: f ? TvTheme.p.soft : Colors.white24,
+                                color: f ? TvTheme.p.ring : Colors.white24,
                                 width: f ? 2.5 : 1.5),
-                            boxShadow: [
-                              BoxShadow(
-                                  color: Color(f ? 0xCCE50914 : 0x00000000),
-                                  blurRadius: f ? 16 : 8,
-                                  offset: const Offset(0, 6))
-                            ]),
+                            boxShadow: f
+                                ? [
+                                    BoxShadow(
+                                        color: TvTheme.p.accent.withAlpha(0xAA),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6))
+                                  ]
+                                : null),
                         child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -189,5 +200,5 @@ class _TvLoginState extends State<TvLogin> {
                                       fontSize: _s(c, 20),
                                       fontWeight: FontWeight.w700)),
                             ]))),
-              ])))));
+              ]))))));
 }

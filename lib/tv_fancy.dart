@@ -16,18 +16,24 @@ BoxDecoration _fxLamp(bool f, double r,
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: f
-                ? const [Color(0xF03A0A10), Color(0xF0B0121E)]
+                ? [
+                    TvTheme.p.accentDeep.withAlpha(0xF0),
+                    TvTheme.p.accent.withAlpha(0xF0)
+                  ]
                 : flat
                     ? const [Color(0x14FFFFFF), Color(0x14FFFFFF)]
-                    : const [Color(0xCC0B0B0E), Color(0xCC14141A)]),
+                    : [
+                        TvTheme.p.bg.withAlpha(0xCC),
+                        TvTheme.p.surface.withAlpha(0xCC)
+                      ]),
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
             color: f
-                ? TvTheme.p.soft
+                ? TvTheme.p.ring
                 : flat
                     ? Colors.transparent
                     : mark
-                        ? TvTheme.p.accent.withAlpha(0x99)
+                        ? TvTheme.p.mark.withAlpha(0xCC)
                         : strong
                             ? Colors.white38
                             : Colors.white24,
@@ -35,12 +41,12 @@ BoxDecoration _fxLamp(bool f, double r,
         boxShadow: f
             ? [
                 BoxShadow(
-                    color: TvTheme.p.accent.withAlpha(0xCC),
+                    color: TvTheme.p.accent.withAlpha(0xAA),
                     blurRadius: 16,
-                    offset: Offset(0, 6))
+                    offset: const Offset(0, 6))
               ]
             : null);
-const Color _fxBg = Color(0xFF0E0506);
+Color get _fxBg => TvTheme.p.bg;
 
 bool _fxIsOk(KeyEvent e) =>
     e is KeyDownEvent &&
@@ -271,13 +277,16 @@ class _TvFxDetailState extends State<TvFxDetail> {
                     cacheWidth: 320,
                     filterQuality: FilterQuality.low,
                     errorBuilder: (_, __, ___) => const SizedBox())),
-          const Positioned.fill(
+          Positioned.fill(
               child: DecoratedBox(
                   decoration: BoxDecoration(
                       gradient: LinearGradient(
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
-                          colors: [Color(0xF20B0B0F), Color(0xB80B0B0F)])))),
+                          colors: [
+                TvTheme.p.bg.withAlpha(0xF2),
+                TvTheme.p.bg.withAlpha(0xB8)
+              ])))),
           Positioned.fill(
               child: SingleChildScrollView(
                   controller: _sc,
@@ -309,17 +318,17 @@ class _TvFxDetailState extends State<TvFxDetail> {
           child: AspectRatio(
               aspectRatio: 2 / 3,
               child: i.icon.isEmpty
-                  ? const ColoredBox(
-                      color: Color(0xFF1A1C24),
-                      child: Center(child: Icon(Icons.movie, size: 48)))
+                  ? ColoredBox(
+                      color: TvTheme.p.surface,
+                      child: const Center(child: Icon(Icons.movie, size: 48)))
                   : Image.network(i.icon,
                       fit: BoxFit.cover,
                       cacheWidth: 600,
                       loadingBuilder: (c, ch, p) =>
                           p == null ? ch : const ShimmerBox(),
-                      errorBuilder: (_, __, ___) => const ColoredBox(
-                          color: Color(0xFF1A1C24),
-                          child: Center(child: Icon(Icons.movie, size: 48)))))));
+                      errorBuilder: (_, __, ___) => ColoredBox(
+                          color: TvTheme.p.surface,
+                          child: const Center(child: Icon(Icons.movie, size: 48)))))));
 
   Widget _info(Item i, double Function(double) s, double w, int pos, bool fav) {
     final prim = widget.series

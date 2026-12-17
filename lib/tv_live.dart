@@ -299,7 +299,7 @@ class _TvLiveState extends State<TvLive> {
                         decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                                color: f ? _red : Colors.transparent,
+                                color: f ? _glow : Colors.transparent,
                                 width: 2)),
                         child: ClipRRect(
                             borderRadius: BorderRadius.circular(9),
@@ -653,9 +653,16 @@ class _TvFullState extends State<_TvFull> {
     final it = widget.o.playing, l = widget.o.list, itemH = _s(context, 56);
     final chIdx = it == null ? -1 : l.indexWhere((e) => e.key == it.key);
     final qRaw = quality.trim(), qTier = _qTier(qRaw), osd = show && !_drawer;
-    return Scaffold(
-        backgroundColor: Colors.black,
-        body: Focus(
+    return PopScope(
+        canPop: !_drawer,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _drawer && mounted) {
+            setState(() => _drawer = false);
+          }
+        },
+        child: Scaffold(
+            backgroundColor: Colors.black,
+            body: Focus(
             autofocus: true,
             onKeyEvent: _key,
             child: Stack(children: [
@@ -908,7 +915,7 @@ class _TvFullState extends State<_TvFull> {
                                             ]));
                                       })),
                             ]))),
-            ])));
+            ]))));
   }
 }
 

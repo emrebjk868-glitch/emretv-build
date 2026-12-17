@@ -160,7 +160,7 @@ class _TvWideRowState extends State<TvWideRow> {
                       padding: EdgeInsets.fromLTRB(
                           _s(context, 40), _s(context, 22), 0, 0),
                       child: Row(children: [
-                        Container(width: 4, height: _s(context, 20), color: _red),
+                        Container(width: 4, height: _s(context, 20), color: _mark),
                         const SizedBox(width: 10),
                         Text(widget.title,
                             style: TextStyle(
@@ -394,6 +394,7 @@ class _TvRowNavState extends State<TvRowNav> {
         .where((s) =>
             s.mounted &&
             s.node.context != null &&
+            TickerMode.of(s.node.context!) &&
             s.node.traversalDescendants.isNotEmpty)
         .toList()
       ..sort((a, b) => a.node.rect.top.compareTo(b.node.rect.top));
