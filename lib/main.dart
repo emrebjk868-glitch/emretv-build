@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'screens.dart';
 import 'store.dart';
+import 'tv_theme.dart';
 import 'extras.dart';
 import 'welcome.dart';
 
@@ -12,6 +13,7 @@ Future<void> main() async {
   MediaKit.ensureInitialized();
   UiX.mobile = true;
   Store.prefs = await SharedPreferences.getInstance();
+  TvTheme.load(Store.prefs);
   final x = await Store.account();
   runApp(EmreApp(x));
 }

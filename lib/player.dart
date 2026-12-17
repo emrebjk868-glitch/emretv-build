@@ -920,7 +920,7 @@ class _PlayerState extends State<PlayerScreen> {
       var last = 0;
       sub = player.stream.position.listen((p) {
         final d = player.state.duration.inSeconds;
-        if (d > 300 && p.inSeconds >= d - 30) onDone();
+        if (d > 60 && p.inSeconds >= d - 60) onDone();
         if ((p.inSeconds - last).abs() < 5) return;
         last = p.inSeconds;
         persist();

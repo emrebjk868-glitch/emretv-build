@@ -10,6 +10,7 @@ import 'extras.dart';
 import 'notify.dart';
 import 'posters.dart';
 import 'store.dart';
+import 'tv_theme.dart';
 
 void go(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -239,6 +240,35 @@ class _HomeState extends State<HomeScreen> {
   void settings() => showModalBottomSheet(
       context: context,
       builder: (c) => ListView(shrinkWrap: true, children: [
+            ListTile(
+                leading: const Icon(Icons.palette),
+                title: const Text('Tema seçimi'),
+                subtitle: Text(TvTheme.p.name),
+                onTap: () {
+                  Navigator.pop(c);
+                  showModalBottomSheet(
+                      context: context,
+                      builder: (tc) => ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final t in TvTheme.all)
+                                ListTile(
+                                  leading: Icon(
+                                    t.id == TvTheme.id
+                                        ? Icons.radio_button_checked
+                                        : Icons.radio_button_unchecked,
+                                  ),
+                                  title: Text(t.name),
+                                  subtitle: Text(t.desc),
+                                  onTap: () async {
+                                    await TvTheme.set(t.id);
+                                    if (tc.mounted) Navigator.pop(tc);
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                            ],
+                          ));
+                }),
             ListTile(
                 leading: const Icon(Icons.lock),
                 title: Text(Store.pin().isEmpty ? 'PIN belirle' : 'PIN değiştir'),
