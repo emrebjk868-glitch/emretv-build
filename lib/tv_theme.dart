@@ -1,4 +1,4 @@
-// EmreTV - TV tema sistemi (3 tema). Secim 'tv_theme' anahtariyla saklanir.
+// EmreTV - TV tema sistemi (7 tema). Secim 'tv_theme' anahtariyla saklanir.
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -116,7 +116,119 @@ class TvTheme {
     waveB: Color(0xFF3F444E),
   );
 
-  static const List<TvPalette> all = [obsidian, navy, anthracite];
+  // 4) Sinema Moru
+  static const cinemaPurple = TvPalette(
+    id: 'sinema_moru',
+    name: 'Sinema Moru',
+    desc: 'Koyu mürdüm zemin, lila-mor vurgu',
+    bg: Color(0xFF0E0A14),
+    bgTop: Color(0xFF281642),
+    bgMid: Color(0xFF110C18),
+    bgEnd: Color(0xFF060409),
+    surface: Color(0xFF1A1326),
+    accent: Color(0xFFB47CFF),
+    accentDeep: Color(0xFF6B3FA0),
+    mark: Color(0xFFB47CFF),
+    ring: Color(0xFFD0AEFF),
+    soft: Color(0xFFCBB2FF),
+    glass: Color(0xFF2A203B),
+    hudA: Color(0xE0110B1A),
+    hudB: Color(0xE0211433),
+    snack: Color(0xF01A1326),
+    btn: Color(0xFFB47CFF),
+    onBtn: Color(0xFF0E0A14),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x80B47CFF),
+    waveB: Color(0xFF532C85),
+  );
+
+  // 5) Kadife Bordo
+  static const burgundy = TvPalette(
+    id: 'kadife_bordo',
+    name: 'Kadife Bordo',
+    desc: 'Sıcak sinema salonu, bordo vurgu',
+    bg: Color(0xFF12090B),
+    bgTop: Color(0xFF331119),
+    bgMid: Color(0xFF160B0E),
+    bgEnd: Color(0xFF070304),
+    surface: Color(0xFF201015),
+    accent: Color(0xFFD94857),
+    accentDeep: Color(0xFF8C2332),
+    mark: Color(0xFFD94857),
+    ring: Color(0xFFFF8A96),
+    soft: Color(0xFFF28B95),
+    glass: Color(0xFF331B22),
+    hudA: Color(0xE0160A0D),
+    hudB: Color(0xE029131A),
+    snack: Color(0xF0201015),
+    btn: Color(0xFFD94857),
+    onBtn: Color(0xFFFFFFFF),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x80D94857),
+    waveB: Color(0xFF7A1C2A),
+  );
+
+  // 6) Kehribar (VIP Salon)
+  static const amber = TvPalette(
+    id: 'kehribar',
+    name: 'Kehribar',
+    desc: 'Sıcak altın-amber, VIP salon havası',
+    bg: Color(0xFF110E08),
+    bgTop: Color(0xFF332610),
+    bgMid: Color(0xFF15110A),
+    bgEnd: Color(0xFF070503),
+    surface: Color(0xFF1F1910),
+    accent: Color(0xFFE8A838),
+    accentDeep: Color(0xFF9C6914),
+    mark: Color(0xFFE8A838),
+    ring: Color(0xFFFFCF70),
+    soft: Color(0xFFF3C66E),
+    glass: Color(0xFF332919),
+    hudA: Color(0xE0141008),
+    hudB: Color(0xE0261E0F),
+    snack: Color(0xF01F1910),
+    btn: Color(0xFFE8A838),
+    onBtn: Color(0xFF110E08),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x80E8A838),
+    waveB: Color(0xFF8A5A0F),
+  );
+
+  // 7) Gece Zumrudu
+  static const emerald = TvPalette(
+    id: 'gece_zumrudu',
+    name: 'Gece Zümrüdü',
+    desc: 'Gözü yormayan koyu zümrüt-turkuaz',
+    bg: Color(0xFF07110E),
+    bgTop: Color(0xFF0D2E25),
+    bgMid: Color(0xFF091612),
+    bgEnd: Color(0xFF030806),
+    surface: Color(0xFF10221C),
+    accent: Color(0xFF2EC4A6),
+    accentDeep: Color(0xFF14705E),
+    mark: Color(0xFF2EC4A6),
+    ring: Color(0xFF6CEAD0),
+    soft: Color(0xFF6CE0C8),
+    glass: Color(0xFF1A362D),
+    hudA: Color(0xE0081410),
+    hudB: Color(0xE00F261F),
+    snack: Color(0xF010221C),
+    btn: Color(0xFF2EC4A6),
+    onBtn: Color(0xFF07110E),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x802EC4A6),
+    waveB: Color(0xFF0F5E4E),
+  );
+
+  static const List<TvPalette> all = [
+    obsidian,
+    navy,
+    anthracite,
+    cinemaPurple,
+    burgundy,
+    amber,
+    emerald,
+  ];
 
   static TvPalette p = obsidian;
   static SharedPreferences? _prefs;
