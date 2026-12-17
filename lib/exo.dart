@@ -189,6 +189,9 @@ class ExoPlayer {
     state.playing = true;
     _add(stream._completed, false);
     _embCue = '';
+    _ext = const [];
+    _extTimer?.cancel();
+    _extTimer = null;
     cue.value = '';
     final s = _startMs;
     _startMs = 0;

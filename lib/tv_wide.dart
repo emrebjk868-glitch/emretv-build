@@ -8,6 +8,7 @@ Future<String> tvBackdrop(Xtream x, Item item) async {
   final c = _tvBackdropCache[item.key];
   if (c != null) return c;
   var back = '';
+  var failed = false;
   final ok = item.kind == Kind.movie ||
       (item.kind == Kind.series && item.added != -1);
   if (ok) {
@@ -17,16 +18,20 @@ Future<String> tvBackdrop(Xtream x, Item item) async {
               .firstMatch(m['backdrop_path'] ?? '')
               ?.group(0) ??
           '';
-    } catch (_) {}
+    } catch (_) {
+      failed = true;
+    }
     if (back.isEmpty && item.kind == Kind.movie) {
       try {
         final k = await Store.tmdbKey();
         if (k != null) back = await Tmdb(k).backdropByTitle(item.title);
-      } catch (_) {}
+      } catch (_) {
+        failed = true;
+      }
     }
   }
   back = back.isEmpty ? '' : hiRes(back, 'w780');
-  _tvBackdropCache[item.key] = back;
+  if (back.isNotEmpty || !failed) _tvBackdropCache[item.key] = back;
   return back;
 }
 
@@ -98,6 +103,24 @@ class _TvWideRowState extends State<TvWideRow> {
       _card.putIfAbsent(i.key, () => FocusNode(debugLabel: 'wide-c-${i.key}'));
   FocusNode _d(Item i) =>
       _del.putIfAbsent(i.key, () => FocusNode(debugLabel: 'wide-d-${i.key}'));
+
+  @override
+  void didUpdateWidget(covariant TvWideRow old) {
+    super.didUpdateWidget(old);
+    final alive = widget.items.map((e) => e.key).toSet();
+    final hasStale = _card.keys.any((k) => !alive.contains(k)) ||
+        _del.keys.any((k) => !alive.contains(k));
+    if (!hasStale) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final now = widget.items.map((e) => e.key).toSet();
+      for (final m in [_card, _del]) {
+        for (final k in m.keys.where((k) => !now.contains(k)).toList()) {
+          m.remove(k)?.dispose();
+        }
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -315,26 +338,11 @@ class _TvWideRowState extends State<TvWideRow> {
 
 
 // Satir yakalayici: asagi/yukari basinca satirin ilk kartina iner (satir atlamaz)
-class TvRowCatcher extends StatefulWidget {
+class TvRowCatcher extends StatelessWidget {
   final Widget child;
   const TvRowCatcher({required this.child, super.key});
   @override
-  State<TvRowCatcher> createState() => _TvRowCatcherState();
-}
-
-class _TvRowCatcherState extends State<TvRowCatcher> {
-  final node = FocusNode(debugLabel: 'tvrow');
-  @override
-  void dispose() {
-    node.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      child: widget.child);
+  Widget build(BuildContext context) => child;
 }
 
 
@@ -429,76 +437,4 @@ class _TvRowNavState extends State<TvRowNav> {
       focusNode: node,
       onKeyEvent: _key,
       child: widget.builder(context, widget.hasHead ? head : null));
-}
-
-
-// Kart + kendi capraz (sadece o filmi siler). Karttayken yukari = carpi, asagi = kart
-class _WideCard extends StatefulWidget {
-  final Item it;
-  final Widget Function(FocusNode) card;
-  const _WideCard(this.it, this.card);
-  @override
-  State<_WideCard> createState() => _WideCardState();
-}
-
-class _WideCardState extends State<_WideCard> {
-  final FocusNode cn = FocusNode(debugLabel: 'tvcard');
-  final FocusNode xn = FocusNode(debugLabel: 'tvx');
-
-  @override
-  void dispose() {
-    cn.dispose();
-    xn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Stack(clipBehavior: Clip.none, children: [
-        Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: (n, e) {
-              if (e is KeyDownEvent &&
-                  e.logicalKey == LogicalKeyboardKey.arrowUp &&
-                  cn.hasFocus) {
-                xn.requestFocus();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: widget.card(cn)),
-        Positioned(
-            top: 6,
-            right: 6,
-            child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onKeyEvent: (n, e) {
-                  if (e is KeyDownEvent &&
-                      e.logicalKey == LogicalKeyboardKey.arrowDown &&
-                      xn.hasFocus) {
-                    cn.requestFocus();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: TvTile(
-                    focusNode: xn,
-                    scale: 1.2,
-                    onTap: () async {
-                      await Store.removeRecent(widget.it);
-                      Refresh.tick.value++;
-                    },
-                    builder: (c, f) => Container(
-                        width: _s(c, 30),
-                        height: _s(c, 30),
-                        decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: f ? _red : const Color(0xAA000000),
-                            border: Border.all(
-                                color: f ? Colors.white : Colors.white38)),
-                        child: Icon(Icons.close_rounded,
-                            size: _s(c, 18), color: Colors.white))))),
-      ]);
 }

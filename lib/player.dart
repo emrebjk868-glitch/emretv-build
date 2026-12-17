@@ -184,10 +184,16 @@ class _PlayerState extends State<PlayerScreen> {
         still++;
       } else {
         still = 0;
+        if (UiX.tv) _liveTry = 0;
         lastPos = st.position;
       }
       if (still >= 2) {
         still = 0;
+        if (UiX.tv && _liveTry >= 3) {
+          t.cancel();
+          say('Yayın bağlanamadı');
+          return;
+        }
         say('Yayın yeniden bağlanıyor...');
         _liveTry++;
         try {
@@ -263,38 +269,6 @@ class _PlayerState extends State<PlayerScreen> {
           key: _pillKey,
           paused: () => !player.state.playing && !player.state.completed));
 
-  void _resetHudTimer() {
-    _hudHideTimer?.cancel();
-    if (!_showControls && mounted) {
-      setState(() { _showControls = true; _showControls = true; });
-    }
-    _hudHideTimer = Timer(const Duration(seconds: 8), () {
-      if (!mounted) return;
-      if (player.state.playing && _showControls) {
-        setState(() { _showControls = false; _showControls = false; });
-      }
-    });
-  }
-
-  void _beginSeekRepeat(int stepSec) {
-    _resetHudTimer();
-    _seekHoldTimer?.cancel();
-    _seekHoldTimer = Timer.periodic(const Duration(milliseconds: 680), (_) {
-      if (!mounted) return;
-      final pos = player.state.position;
-      final dur = player.state.duration;
-      var next = pos + Duration(seconds: stepSec);
-      if (next < Duration.zero) next = Duration.zero;
-      if (dur > Duration.zero && next > dur) next = dur;
-      player.seek(next);
-    });
-  }
-
-  void _endSeekRepeat() {
-    _seekHoldTimer?.cancel();
-    _seekHoldTimer = null;
-  }
-
   Timer? _hudHideTimer;
   Timer? _seekHoldTimer;
   bool _showControls = false;
@@ -344,25 +318,6 @@ class _PlayerState extends State<PlayerScreen> {
         setState(() => _showControls = false);
       }
     });
-  }
-
-  void _startHoldSeek(int secondsStep) {
-    _armHudAutoHide();
-    _seekHoldTimer?.cancel();
-    _seekHoldTimer = Timer.periodic(const Duration(milliseconds: 620), (_) {
-      if (!mounted) return;
-      final cur = player.state.position;
-      final dur = player.state.duration;
-      var target = cur + Duration(seconds: secondsStep);
-      if (target < Duration.zero) target = Duration.zero;
-      if (dur > Duration.zero && target > dur) target = dur;
-      player.seek(target);
-    });
-  }
-
-  void _stopHoldSeek() {
-    _seekHoldTimer?.cancel();
-    _seekHoldTimer = null;
   }
 
   late final dynamic player = (UiX.tv && exoOn())
@@ -492,7 +447,9 @@ class _PlayerState extends State<PlayerScreen> {
 
   static const fits = [BoxFit.contain, BoxFit.cover, BoxFit.fill, BoxFit.contain, BoxFit.contain];
   static const fitNames = ['Sığdır', 'Kapla', 'Uzat', 'Yakınlaştır 1.15x', 'Yakınlaştır 1.33x'];
-  int fit = (Store.prefs.getInt('fit') ?? 1).clamp(0, 2).toInt();
+  int fit = (Store.prefs.getInt('fit') ?? 1)
+      .clamp(0, UiX.tv ? fits.length - 1 : 2)
+      .toInt();
   int pic = tvPicGet();
 
   int mobPic = (Store.prefs.getInt('mob_pic') ?? -1).clamp(-1, 3).toInt();
@@ -661,8 +618,9 @@ class _PlayerState extends State<PlayerScreen> {
       await tvApplyPic(player, pic, live);
       _tv4k();
       if (!live) {
-        player.stream.height.listen((h) async {
-          if (h == null || h < 1500) return;
+        _tvScaleSub?.cancel();
+        _tvScaleSub = player.stream.height.listen((h) async {
+          if (closed || !mounted || h == null || h < 1500) return;
           for (final kv in const [
             ['scale', 'bilinear'],
             ['cscale', 'bilinear'],
@@ -679,12 +637,14 @@ class _PlayerState extends State<PlayerScreen> {
   }
 
   bool _copyMode = false;
+  StreamSubscription? _tvScaleSub, _tv4kSub;
 
   // TV: 4K yayinlarda (HDR renk solgunlugu) uyumlu cozucu moduna gec.
   // Sadece 4K'da devreye girer, diger kanallara dokunmaz.
   void _tv4k() {
-    player.stream.height.listen((h) async {
-      if (h == null) return;
+    _tv4kSub?.cancel();
+    _tv4kSub = player.stream.height.listen((h) async {
+      if (closed || !mounted || h == null) return;
       if (_emb) return;
       final dynamic p = player.platform;
       if (p == null) return;
@@ -981,6 +941,8 @@ class _PlayerState extends State<PlayerScreen> {
     sub?.cancel();
     introSub?.cancel();
     qualitySub?.cancel();
+    _tvScaleSub?.cancel();
+    _tv4kSub?.cancel();
     qualityTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_tvKey);
     _liveDog?.cancel();

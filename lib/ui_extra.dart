@@ -9,7 +9,14 @@ import 'package:flutter/services.dart' show rootBundle;
 class SplashGate extends StatefulWidget {
   static bool shown = false;
   final Widget child;
-  const SplashGate(this.child, {super.key});
+  final int durationMs;
+  final int delayMs;
+  final bool lite;
+  const SplashGate(this.child,
+      {super.key,
+      this.durationMs = 5400,
+      this.delayMs = 400,
+      this.lite = false});
   @override
   State<SplashGate> createState() => _SplashGateState();
 }
@@ -36,7 +43,9 @@ class _SplashGateState extends State<SplashGate>
     }
     SplashGate.shown = true;
     _c = AnimationController(
-        vsync: this, animationBehavior: AnimationBehavior.preserve, duration: const Duration(milliseconds: total));
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+        duration: Duration(milliseconds: widget.durationMs));
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         _ok = await _load('assets/splash_ok.png');
@@ -44,10 +53,21 @@ class _SplashGateState extends State<SplashGate>
       } catch (e) {
         debugPrint('splash: $e');
       }
-      await Future.delayed(const Duration(milliseconds: 400));
+      if (widget.delayMs > 0) {
+        await Future.delayed(Duration(milliseconds: widget.delayMs));
+      }
       if (!mounted) return;
       _c!.forward().whenComplete(() {
-        if (mounted) setState(() => _done = true);
+        if (mounted) {
+          final ok = _ok, yazi = _yazi;
+          _ok = null;
+          _yazi = null;
+          setState(() => _done = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            ok?.dispose();
+            yazi?.dispose();
+          });
+        }
       });
     });
   }
@@ -55,6 +75,8 @@ class _SplashGateState extends State<SplashGate>
   @override
   void dispose() {
     _c?.dispose();
+    _ok?.dispose();
+    _yazi?.dispose();
     super.dispose();
   }
 
@@ -69,18 +91,21 @@ class _SplashGateState extends State<SplashGate>
     }
     return Container(
         color: Colors.black,
-        child: AnimatedBuilder(
-            animation: _c!,
-            builder: (c, _) => CustomPaint(
-                size: Size.infinite,
-                painter: _IntroPainter(_c!.value * total, _ok, _yazi))));
+        child: RepaintBoundary(
+            child: AnimatedBuilder(
+                animation: _c!,
+                builder: (c, _) => CustomPaint(
+                    size: Size.infinite,
+                    painter: _IntroPainter(
+                        _c!.value * total, _ok, _yazi, widget.lite)))));
   }
 }
 
 class _IntroPainter extends CustomPainter {
   final double ms;
   final ui.Image? ok, yazi;
-  _IntroPainter(this.ms, this.ok, this.yazi);
+  final bool lite;
+  _IntroPainter(this.ms, this.ok, this.yazi, [this.lite = false]);
 
   static const _rayCols = [
     Color(0xFFE50914),
@@ -108,7 +133,7 @@ class _IntroPainter extends CustomPainter {
     final left = cx - aW / 2, top = cy - blockH / 2;
     final sx = left + aW * 0.5, sy = top + aH * 0.5;
 
-    final zoom = 1.0 + 16.0 * _p(4300, 1000, Curves.easeInCubic);
+    final zoom = 1.0 + (lite ? 4.0 : 16.0) * _p(4300, 1000, Curves.easeInCubic);
     final fade = 1.0 - _p(4700, 650);
     final rays = _p(2300, 1900, Curves.easeOut);
 
@@ -124,7 +149,7 @@ class _IntroPainter extends CustomPainter {
 
     if (rays > 0) {
       final a = math.sin(math.pi * _p(2300, 2300)).clamp(0.0, 1.0).toDouble() * fade;
-      const n = 30;
+      final n = lite ? 12 : 30;
       for (var i = 0; i < n; i++) {
         final k = (i / (n - 1)) * 2 - 1;
         final seed = ((i * 7919) % 13) / 13.0;
@@ -150,10 +175,11 @@ class _IntroPainter extends CustomPainter {
 
     final sp = _p(1500, 3100, Curves.easeOut);
     if (sp > 0) {
-      for (var i = 0; i < 28; i++) {
+      final spCount = lite ? 10 : 28;
+      for (var i = 0; i < spCount; i++) {
         final sd = ((i * 7919) % 97) / 97.0;
         final sd2 = ((i * 104729) % 89) / 89.0;
-        final ang = (i / 28) * 2 * math.pi + sd;
+        final ang = (i / spCount) * 2 * math.pi + sd;
         final rr = H * (0.55 + 1.1 * sd2) * (0.35 + 0.65 * sp);
         final pos = Offset(sx + math.cos(ang) * rr, sy + math.sin(ang) * rr * 0.8);
         final a2 = (math.sin(math.pi * sp).clamp(0.0, 1.0).toDouble() * fade * (0.4 + 0.6 * sd)).toDouble();
@@ -179,19 +205,23 @@ class _IntroPainter extends CustomPainter {
       final dst = Rect.fromLTWH(left, top, aW, aH);
       final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
       final art = Paint()
-        ..filterQuality = FilterQuality.high
+        ..filterQuality = lite ? FilterQuality.low : FilterQuality.high
         ..color = Color.fromRGBO(0, 0, 0, fade);
 
       void ciz() {
-        canvas.drawImageRect(
-            img,
-            src,
-            dst,
-            Paint()
-              ..colorFilter = ColorFilter.mode(
-                  Color.fromRGBO(229, 9, 20, 0.7 * glow), BlendMode.srcIn)
-              ..imageFilter = ui.ImageFilter.blur(
-                  sigmaX: aH * 0.06, sigmaY: aH * 0.06, tileMode: TileMode.decal));
+        if (!lite) {
+          canvas.drawImageRect(
+              img,
+              src,
+              dst,
+              Paint()
+                ..colorFilter = ColorFilter.mode(
+                    Color.fromRGBO(229, 9, 20, 0.7 * glow), BlendMode.srcIn)
+                ..imageFilter = ui.ImageFilter.blur(
+                    sigmaX: aH * 0.06,
+                    sigmaY: aH * 0.06,
+                    tileMode: TileMode.decal));
+        }
         canvas.drawImageRect(img, src, dst, art);
       }
 
@@ -212,14 +242,14 @@ class _IntroPainter extends CustomPainter {
 
       void tarama(Offset a, Offset b, double pr) {
         if (pr <= 0 || pr >= 1) return;
-        canvas.drawLine(
-            a,
-            b,
-            Paint()
-              ..color = Color.fromRGBO(255, 150, 130, 0.9 * fade)
-              ..strokeWidth = 3
-              ..blendMode = BlendMode.plus
-              ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, 5));
+        final lp = Paint()
+          ..color = Color.fromRGBO(255, 150, 130, 0.9 * fade)
+          ..strokeWidth = 3
+          ..blendMode = BlendMode.plus;
+        if (!lite) {
+          lp.maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, 5);
+        }
+        canvas.drawLine(a, b, lp);
       }
 
       if (sol >= 1 && ust >= 1 && alt >= 1) {
@@ -253,7 +283,7 @@ class _IntroPainter extends CustomPainter {
       }
 
       final sh = _p(2300, 1000, Curves.easeInOut);
-      if (sh > 0 && sh < 1) {
+      if (!lite && sh > 0 && sh < 1) {
         final box = dst.inflate(aH * 0.05);
         final bx = -1.6 + 3.2 * sh;
         canvas.saveLayer(box, Paint());
@@ -286,7 +316,7 @@ class _IntroPainter extends CustomPainter {
           Rect.fromLTWH(0, 0, yi.width.toDouble(), yi.height.toDouble()),
           Rect.fromLTWH(cx - tw / 2, ty, tw, th),
           Paint()
-            ..filterQuality = FilterQuality.high
+            ..filterQuality = lite ? FilterQuality.low : FilterQuality.high
             ..color = Color.fromRGBO(0, 0, 0, tp));
       canvas.restore();
     }
@@ -294,5 +324,5 @@ class _IntroPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _IntroPainter old) => old.ms != ms;
+  bool shouldRepaint(covariant _IntroPainter old) => old.ms != ms || old.ok != ok || old.yazi != yazi || old.lite != lite;
 }

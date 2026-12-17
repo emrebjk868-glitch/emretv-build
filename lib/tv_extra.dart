@@ -308,7 +308,7 @@ class _TvSettingsState extends State<TvSettings> {
               context,
               'Doğrudan video çıkışı: ${(Store.prefs.getBool('tv_embed') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.hd_rounded, () async {
-            final v = !(Store.prefs.getBool('tv_embed') ?? false);
+            final v = !(Store.prefs.getBool('tv_embed') ?? true);
             await Store.prefs.setBool('tv_embed', v);
             if (mounted) setState(() {});
             say(v
@@ -319,7 +319,7 @@ class _TvSettingsState extends State<TvSettings> {
               context,
               'Canlı yayın doğrudan çıkış: ${(Store.prefs.getBool('tv_embed_live') ?? false) ? 'Açık' : 'Kapalı'} (deneysel)',
               Icons.live_tv_rounded, () async {
-            final v = !(Store.prefs.getBool('tv_embed_live') ?? false);
+            final v = !(Store.prefs.getBool('tv_embed_live') ?? true);
             await Store.prefs.setBool('tv_embed_live', v);
             if (mounted) setState(() {});
             say(v

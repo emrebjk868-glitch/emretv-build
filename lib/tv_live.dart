@@ -566,7 +566,10 @@ class _TvFullState extends State<_TvFull> {
 
   KeyEventResult _key(FocusNode n, KeyEvent e) {
     final k = e.logicalKey,
-        ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter;
+        ok = k == LogicalKeyboardKey.select ||
+            k == LogicalKeyboardKey.enter ||
+            k == LogicalKeyboardKey.numpadEnter ||
+            k == LogicalKeyboardKey.gameButtonA;
     if (_drawer) {
       if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
         return KeyEventResult.handled;

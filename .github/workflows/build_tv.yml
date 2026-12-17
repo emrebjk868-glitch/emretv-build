@@ -57,8 +57,12 @@ jobs:
             rewriteRepos(proj.repositories)
           }
           GRADLE_EOF
-      - run: flutter build apk --release -t lib/main_tv.dart --dart-define=XT_SERVER=${{ secrets.XT_SERVER }} --dart-define=XT_USER=${{ secrets.XT_USER }} --dart-define=XT_PASS=${{ secrets.XT_PASS }} --dart-define=SUBDL_KEY=${{ secrets.SUBDL_KEY }} --dart-define=GROQ_KEY=${{ secrets.GROQ_KEY }} --dart-define=TMDB_KEY=$TMDB_KEY --dart-define=GROQ_KEY=$GROQ_KEY
+      - run: flutter build apk --release -t lib/main_tv.dart --dart-define="XT_SERVER=$XT_SERVER" --dart-define="XT_USER=$XT_USER" --dart-define="XT_PASS=$XT_PASS" --dart-define="SUBDL_KEY=$SUBDL_KEY" --dart-define="TMDB_KEY=$TMDB_KEY" --dart-define="GROQ_KEY=$GROQ_KEY"
         env:
+          XT_SERVER: ${{ secrets.XT_SERVER }}
+          XT_USER: ${{ secrets.XT_USER }}
+          XT_PASS: ${{ secrets.XT_PASS }}
+          SUBDL_KEY: ${{ secrets.SUBDL_KEY }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           GROQ_KEY: ${{ secrets.GROQ_KEY }}
       - name: Release

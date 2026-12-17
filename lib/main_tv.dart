@@ -1,7 +1,6 @@
 import 'player.dart';
 import 'exo.dart';
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -22,40 +21,6 @@ part 'tv_extra.dart';
 part 'tv_wide.dart';
 part 'tv_img.dart';
 part 'tv_welcome.dart';
-
-String _tvBuildUrl(Xtream x, Item item) {
-  final u = Uri.encodeComponent(x.user);
-  final p = Uri.encodeComponent(x.pass);
-  final srv = x.server;
-  if (item.kind == Kind.live) {
-    return '$srv/live/$u/$p/${item.id}.${item.ext.isEmpty ? "ts" : item.ext}';
-  }
-  return '$srv/movie/$u/$p/${item.id}.${item.ext.isEmpty ? "mp4" : item.ext}';
-}
-
-void _tvOpenItem(BuildContext context, Xtream x, Item item) {
-  final url = _tvBuildUrl(x, item);
-  Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => PlayerScreen(url, item)),
-  );
-}
-
-String _tvStreamUrl(Xtream x, Item item) {
-  final u = Uri.encodeComponent(x.user);
-  final p = Uri.encodeComponent(x.pass);
-  final srv = x.server;
-  if (item.kind == Kind.live) {
-    return '$srv/live/$u/$p/${item.id}.${item.ext.isEmpty ? "ts" : item.ext}';
-  }
-  return '$srv/movie/$u/$p/${item.id}.${item.ext.isEmpty ? "mp4" : item.ext}';
-}
-
-void _openTvItem(BuildContext context, Xtream x, Item item) {
-  final url = _tvStreamUrl(x, item);
-  Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => PlayerScreen(url, item)),
-  );
-}
 
 
 
@@ -129,17 +94,6 @@ class _TvAppState extends State<TvApp> {
   @override
   void initState() {
     super.initState();
-    if (false) {
-      // Giris yapilinca TV arayuzune gec
-      t = Timer.periodic(const Duration(seconds: 2), (_) async {
-        final a = await Store.account();
-        if (a != null && mounted) {
-          t?.cancel();
-          nav.currentState?.pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => TvHome(a)), (r) => false);
-        }
-      });
-    }
   }
 
   @override
@@ -175,7 +129,10 @@ class _TvAppState extends State<TvApp> {
           textButtonTheme: TextButtonThemeData(style: tvFocusStyle),
           iconButtonTheme: IconButtonThemeData(style: tvFocusStyle)),
       home: SplashGate(
-          widget.x == null ? const TvLogin() : TvWelcome(widget.x!)));
+          widget.x == null ? const TvLogin() : TvWelcome(widget.x!),
+          durationMs: 2200,
+          delayMs: 0,
+          lite: true));
 }
 
 // ---------------------------------------------------------------- veri
@@ -951,7 +908,6 @@ class _TvHomePageState extends State<TvHomePage> {
             final top = d.topM(movies);
             final newMovies = d.newM(movies);
             final newSeries = d.newS(series);
-            final heroItem = top.isNotEmpty ? top.first : (newMovies.isNotEmpty ? newMovies.first : null);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
