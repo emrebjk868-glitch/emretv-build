@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'store.dart';
 import 'extras.dart';
+import 'tv_theme.dart';
 
 // Sadece TV: kumanda (yon tuslari + OK) ile gezilen detay sayfasi.
 
