@@ -3,6 +3,7 @@ import 'api.dart';
 import 'btns.dart';
 import 'screens.dart';
 import 'store.dart';
+import 'tv_theme.dart';
 
 class WelcomeScreen extends StatefulWidget {
   final Xtream x;
@@ -50,7 +51,7 @@ class _WelcomeState extends State<WelcomeScreen>
     final curId = Store.accId(widget.x);
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121214),
+      backgroundColor: TvTheme.p.bgMid,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => SafeArea(
@@ -77,7 +78,7 @@ class _WelcomeState extends State<WelcomeScreen>
                                 ? Icons.check_circle
                                 : Icons.account_circle_outlined,
                             color: a['id'] == curId
-                                ? const Color(0xFFE0314B)
+                                ? TvTheme.p.accent
                                 : Colors.white54),
                         title: Text('${a['u']}'),
                         subtitle: Text(
@@ -164,7 +165,7 @@ class _WelcomeState extends State<WelcomeScreen>
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            color: const Color(0xFF1A1014)),
+            color: TvTheme.p.surface),
         child: Image.network(u,
             fit: BoxFit.cover,
             cacheWidth: 300,
@@ -216,14 +217,14 @@ class _WelcomeState extends State<WelcomeScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0406),
+      backgroundColor: TvTheme.p.bg,
       body: Stack(children: [
         Positioned.fill(
             child: AnimatedOpacity(
                 opacity: _urls.isEmpty ? 0 : 1,
                 duration: const Duration(milliseconds: 900),
                 child: _urls.isEmpty ? const SizedBox() : _wall())),
-        const Positioned.fill(
+        Positioned.fill(
             child: DecoratedBox(
                 decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -231,11 +232,11 @@ class _WelcomeState extends State<WelcomeScreen>
                         end: Alignment.bottomCenter,
                         stops: [0.0, 0.25, 0.48, 0.66, 1.0],
                         colors: [
-              Color(0x8C0B0406),
-              Color(0x400B0406),
-              Color(0xC70B0406),
-              Color(0xFF0B0406),
-              Color(0xFF0B0406)
+              TvTheme.p.bg.withAlpha(0x8C),
+              TvTheme.p.bg.withAlpha(0x40),
+              TvTheme.p.bg.withAlpha(0xC7),
+              TvTheme.p.bg,
+              TvTheme.p.bg
             ])))),
         SafeArea(
           child: Padding(
@@ -259,7 +260,7 @@ class _WelcomeState extends State<WelcomeScreen>
                               text: 'TV',
                               style: TextStyle(
                                   fontWeight: FontWeight.w900,
-                                  color: Colors.redAccent.shade400)),
+                                  color: TvTheme.p.mark)),
                         ]),
                         style: const TextStyle(fontSize: 22)),
                   ]),

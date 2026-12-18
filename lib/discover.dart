@@ -7,6 +7,7 @@ import 'posters.dart';
 import 'store.dart';
 import 'extras.dart';
 import 'tmdb.dart';
+import 'tv_theme.dart';
 
 /// IPTV'deki film+dizi listesi (bir kez yüklenir) ve TMDB eşleştirme
 class Library {
@@ -319,8 +320,8 @@ class _DiscoverState extends State<DiscoverScreen> {
   }
 
   Widget card(TItem t) {
-    const empty = ColoredBox(
-        color: Color(0xFF1A1C24), child: Center(child: Icon(Icons.movie)));
+    final empty = ColoredBox(
+        color: TvTheme.p.surface, child: Center(child: Icon(Icons.movie)));
     return _FocusFrame(
         onTap: () => showTmdbDetail(context, widget.x, t),
         child: SizedBox(
@@ -458,12 +459,12 @@ class _FocusFrameState extends State<_FocusFrame> {
               decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                      color: f ? const Color(0xFFE53935) : Colors.transparent,
+                      color: f ? TvTheme.p.accent : Colors.transparent,
                       width: f ? 2.5 : 0),
                   boxShadow: f
-                      ? const [
+                      ? [
                           BoxShadow(
-                              color: Color(0x99E53935),
+                              color: TvTheme.p.mark.withAlpha(0x99),
                               blurRadius: 14,
                               spreadRadius: 1)
                         ]
@@ -511,16 +512,16 @@ class _KeBtnState extends State<_KeBtn> {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: f
-                              ? const [Color(0xF03A0A10), Color(0xF0B0121E)]
+                              ? [TvTheme.p.hudB.withAlpha(0xF0), TvTheme.p.accentDeep.withAlpha(0xF0)]
                               : const [Color(0xCC0B0B0E), Color(0xCC14141A)]),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
                           color:
-                              f ? const Color(0xFFFF5A4D) : Colors.white24,
+                              f ? TvTheme.p.mark : Colors.white24,
                           width: f ? 2.5 : 1.5),
                       boxShadow: [
                         BoxShadow(
-                            color: Color(f ? 0xCCE50914 : 0x00000000),
+                            color: (f ? (TvTheme.p.id == 'antrasit' ? TvTheme.p.mark.withAlpha(0x55) : TvTheme.p.accent.withAlpha(0xCC)) : const Color(0x00000000)),
                             blurRadius: f ? 16 : 8,
                             offset: const Offset(0, 6))
                       ]),

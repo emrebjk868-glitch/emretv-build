@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'store.dart';
+import 'tv_theme.dart';
 export 'ui_extra.dart';
 export 'ui_extra2.dart';
 
@@ -74,7 +75,7 @@ class Extras {
                 value: pr,
                 minHeight: 4,
                 backgroundColor: Colors.black54,
-                color: const Color(0xFFE53935))),
+                color: TvTheme.p.mark)),
     ]);
   }
 

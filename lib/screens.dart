@@ -10,6 +10,7 @@ import 'extras.dart';
 import 'notify.dart';
 import 'posters.dart';
 import 'store.dart';
+import 'tv_theme.dart';
 
 void go(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -69,7 +70,7 @@ class _LoginState extends State<LoginScreen> {
             focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
                 borderSide:
-                    const BorderSide(color: Color(0xFFE53935), width: 1.4)))));
+                    BorderSide(color: TvTheme.p.mark, width: 1.4)))));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -91,7 +92,7 @@ class _LoginState extends State<LoginScreen> {
                         text: 'TV',
                         style: TextStyle(
                             fontWeight: FontWeight.w900,
-                            color: Colors.redAccent.shade400)),
+                            color: TvTheme.p.mark)),
                   ]),
                   style: const TextStyle(fontSize: 38)),
             ]),
@@ -240,6 +241,36 @@ class _HomeState extends State<HomeScreen> {
       context: context,
       builder: (c) => ListView(shrinkWrap: true, children: [
             ListTile(
+                leading: const Icon(Icons.palette),
+                title: const Text('Tema seçimi'),
+                subtitle: Text(TvTheme.p.name),
+                onTap: () {
+                  Navigator.pop(c);
+                  showModalBottomSheet(
+                      context: context,
+                      builder: (tc) => ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final t in TvTheme.all)
+                                ListTile(
+                                  leading: Icon(
+                                    t.id == TvTheme.id
+                                        ? Icons.radio_button_checked
+                                        : Icons.radio_button_unchecked,
+                                    color: t.mark,
+                                  ),
+                                  title: Text(t.name),
+                                  subtitle: Text(t.desc),
+                                  onTap: () async {
+                                    await TvTheme.set(t.id);
+                                    if (tc.mounted) Navigator.pop(tc);
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                            ],
+                          ));
+                }),
+            ListTile(
                 leading: const Icon(Icons.lock),
                 title: Text(Store.pin().isEmpty ? 'PIN belirle' : 'PIN değiştir'),
                 subtitle: const Text('Gizli kategorileri düzenlemek için sorulur'),
@@ -286,7 +317,7 @@ class _HomeState extends State<HomeScreen> {
               text: 'TV',
               style: TextStyle(
                   fontWeight: FontWeight.w900,
-                  color: Colors.redAccent.shade400)),
+                  color: TvTheme.p.mark)),
         ])),
       ]);
 
@@ -294,11 +325,11 @@ class _HomeState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     const titles = ['Yeni Eklenenler', 'Canlı TV', 'Filmler', 'Diziler', 'Favoriler', 'Keşfet'];
     return Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF45090F), Color(0xFF160709), Colors.black])),
+                colors: [TvTheme.p.bgTop, TvTheme.p.bgMid, TvTheme.p.bgEnd])),
         child: Scaffold(
           extendBodyBehindAppBar: tab == 0,
 backgroundColor: Colors.transparent,
@@ -369,7 +400,7 @@ class _LiveHomeState extends State<LiveHome> {
       if (last != null)
         ListTile(
             dense: true,
-            leading: const Icon(Icons.history, color: Colors.redAccent),
+            leading: Icon(Icons.history, color: TvTheme.p.soft),
             title: Text('Son izlenen: ${last.name}',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.play_arrow),
@@ -631,8 +662,8 @@ class FancyNav extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30),
-              boxShadow: const [
-                BoxShadow(color: Color(0x55E53935), blurRadius: 18)
+              boxShadow: [
+                BoxShadow(color: TvTheme.p.mark.withAlpha(0x55), blurRadius: 18)
               ]),
           child: ClipRRect(
               borderRadius: BorderRadius.circular(30),
@@ -641,7 +672,7 @@ class FancyNav extends StatelessWidget {
                   child: Container(
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                          color: const Color(0xB3140708),
+                          color: TvTheme.p.hudA.withAlpha(0xB3),
                           borderRadius: BorderRadius.circular(30),
                           border: Border.all(color: Colors.white12)),
                       child: LayoutBuilder(
@@ -670,14 +701,14 @@ class FancyNav extends StatelessWidget {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            _pc(p, 0),
-                            _pc(p, 1)
+                            TvTheme.p.mark.withAlpha(0x47),
+                            TvTheme.p.accentDeep.withAlpha(0x33),
                           ]),
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: _pc(p, 0).withOpacity(0.5)),
+                      border: Border.all(color: TvTheme.p.mark.withAlpha(0x80)),
                       boxShadow: [
                         BoxShadow(
-                            color: _pc(p, 0).withOpacity(0.28),
+                            color: TvTheme.p.mark.withAlpha(0x47),
                             blurRadius: 12,
                             offset: const Offset(0, 3))
                       ]))),
@@ -688,15 +719,8 @@ class FancyNav extends StatelessWidget {
         ]));
   }
 
-  static const _soft = [0xFFD79A5B, 0xFFD5807C, 0xFF86AE88, 0xFF82A3CC, 0xFFD6BA5E, 0xFFD6D6D6];
-  static const _navT = [[0x47D79A5B,0x1FD79A5B],[0x47D5807C,0x1FD5807C],[0x4786AE88,0x1F86AE88],[0x4782A3CC,0x1F82A3CC],[0x47D6BA5E,0x1FD6BA5E],[0x47D6D6D6,0x1FD6D6D6]];
-  static Color _pc(num p, int k) {
-    final a = p.floor().clamp(0, 5).toInt(), b = p.ceil().clamp(0, 5).toInt();
-    return Color.lerp(Color(_navT[a][k]), Color(_navT[b][k]), (p - a).toDouble())!;
-  }
   Widget _cell(int i, double t) {
-    // Yeni: seçili değilken altın sarısı (dikkat çeker), seçiliyken koyu
-    final on = Color(_soft[i]);
+    final on = TvTheme.p.soft;
     
     return Focus(
       onKeyEvent: (n, e) {
@@ -721,9 +745,7 @@ class FancyNav extends StatelessWidget {
                 child: Icon(items[i].$1,
                     size: 24,
                     color: Color.lerp(off, on, t),
-                    shadows: false
-                        ? const [Shadow(color: Color(0x66D79A5B), blurRadius: 8)]
-                        : null)),
+                    shadows: null)),
             const SizedBox(height: 3),
             Text(items[i].$2,
                 style: TextStyle(
