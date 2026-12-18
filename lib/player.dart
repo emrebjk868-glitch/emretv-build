@@ -1217,7 +1217,7 @@ class _PlayerState extends State<PlayerScreen> {
       ],
       bottomButtonBar: [
         if (live)
-          const Text('● CANLI', style: TextStyle(color: Colors.redAccent))
+          Text('● CANLI', style: TextStyle(color: TvTheme.p.soft))
         else if (!UiX.mobile)
           const MaterialPositionIndicator(),
       ],
