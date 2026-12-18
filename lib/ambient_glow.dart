@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'store.dart';
 class PosterAmbientGlow extends StatefulWidget {
   final String? imageUrl;
   final Color fallbackColor;
@@ -19,16 +21,51 @@ class PosterAmbientGlow extends StatefulWidget {
   State<PosterAmbientGlow> createState() => _PosterAmbientGlowState();
 }
 class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
+  static const String _prefKey = 'ambient_glow_cache_v1';
   static const int _maxCache = 80;
   static final Map<String, Color> _cache = <String, Color>{};
+  static bool _diskLoaded = false;
+  static Timer? _saveTimer;
   Timer? _debounce;
   int _req = 0;
   late Color _color;
+  static void _loadDisk() {
+    if (_diskLoaded) return;
+    _diskLoaded = true;
+    try {
+      final raw = Store.prefs.getString(_prefKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        decoded.forEach((k, v) {
+          if (k is String && v is int) _cache[k] = Color(v);
+        });
+      }
+    } catch (_) {}
+  }
+  static void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), () {
+      try {
+        final map = <String, int>{};
+        _cache.forEach((k, c) => map[k] = c.value);
+        Store.prefs.setString(_prefKey, jsonEncode(map));
+      } catch (_) {}
+    });
+  }
+  static Color? _peekCache(String? rawUrl) {
+    final url = rawUrl?.trim() ?? '';
+    if (url.isEmpty) return null;
+    final hit = _cache.remove(url);
+    if (hit != null) _cache[url] = hit;
+    return hit;
+  }
   @override
   void initState() {
     super.initState();
-    _color = widget.fallbackColor;
-    _scheduleExtract(widget.imageUrl);
+    _loadDisk();
+    _color = _peekCache(widget.imageUrl) ?? widget.fallbackColor;
+    _scheduleExtract(widget.imageUrl, immediate: true);
   }
   @override
   void didUpdateWidget(covariant PosterAmbientGlow oldWidget) {
@@ -45,7 +82,7 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
     _debounce?.cancel();
     super.dispose();
   }
-  void _scheduleExtract(String? rawUrl) {
+  void _scheduleExtract(String? rawUrl, {bool immediate = false}) {
     _debounce?.cancel();
     final url = rawUrl?.trim() ?? '';
     if (url.isEmpty) {
@@ -55,7 +92,7 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
       }
       return;
     }
-    final cached = _cache[url];
+    final cached = _peekCache(url);
     if (cached != null) {
       _req++;
       if (_color != cached) {
@@ -64,14 +101,18 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
       return;
     }
     final req = ++_req;
-    _debounce = Timer(const Duration(milliseconds: 180), () {
+    if (immediate) {
       _extract(url, req);
-    });
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 80), () {
+        _extract(url, req);
+      });
+    }
   }
   Future<void> _extract(String url, int req) async {
     try {
       final scheme = await ColorScheme.fromImageProvider(
-        provider: CachedNetworkImageProvider(url),
+        provider: ResizeImage(CachedNetworkImageProvider(url), width: 112),
         brightness: Brightness.dark,
       );
       if (!mounted || req != _req) return;
@@ -80,10 +121,12 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
           .withSaturation(hsl.saturation.clamp(0.45, 0.88).toDouble())
           .withLightness(hsl.lightness.clamp(0.38, 0.56).toDouble())
           .toColor();
+      _cache.remove(url);
       if (_cache.length >= _maxCache) {
         _cache.remove(_cache.keys.first);
       }
       _cache[url] = tuned;
+      _scheduleSave();
       setState(() => _color = tuned);
     } catch (_) {
       if (!mounted || req != _req) return;
@@ -98,7 +141,7 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
     final alpha2 = (widget.opacity * 0.52 * 255).round().clamp(0, 255).toInt();
     return IgnorePointer(
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 520),
+        duration: const Duration(milliseconds: 340),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           gradient: RadialGradient(
