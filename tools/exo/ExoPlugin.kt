@@ -2,11 +2,16 @@ package PKG
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,6 +37,136 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 
+// TIVIMATE_NATIVE_FIT_V2
+// Saf Android FrameLayout + SurfaceView (ek Gradle bagimliligi yok, media3-ui gerekmez)
+// - Donanim SurfaceView, HDR, AFR ve tunneling korunur
+// - cover ve zoom olcegi scaleX/scaleY + clipBounds ile uygulanir
+//   (SurfaceView yeniden boyutlandirilmadigi icin tunneled oynatmada siyah kare olusmaz)
+class ExoAspectFrame(ctx: Context) : FrameLayout(ctx) {
+    val sv = SurfaceView(ctx)
+    private var videoW = 0
+    private var videoH = 0
+    private var mode = "fit" // fit | cover | fill
+    private var zoom = 1.0f
+    private var forcedAr = 0.0f // 0 = dogal oran
+
+    init {
+        setBackgroundColor(Color.BLACK)
+        clipChildren = true
+        clipToPadding = true
+        outlineProvider = ViewOutlineProvider.BACKGROUND
+        clipToOutline = true
+        addView(
+            sv,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
+        )
+    }
+
+    fun setVideoSize(w: Int, h: Int) {
+        if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
+            videoW = w
+            videoH = h
+            requestLayout()
+            applyScale()
+        }
+    }
+
+    fun setDisplay(m: String, z: Float, ar: Float) {
+        val nm = if (m == "cover" || m == "fill") m else "fit"
+        val nz = z.coerceIn(0.5f, 3.0f)
+        val na = if (ar > 0f) ar else 0f
+        if (nm == mode && nz == zoom && na == forcedAr) return
+        val needLayout = (nm == "fill") != (mode == "fill") || na != forcedAr
+        mode = nm
+        zoom = nz
+        forcedAr = na
+        if (needLayout) requestLayout()
+        applyScale()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val cw = MeasureSpec.getSize(widthMeasureSpec)
+        val ch = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(cw, ch)
+        if (cw <= 0 || ch <= 0) {
+            sv.measure(
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY)
+            )
+            return
+        }
+        var vw = cw
+        var vh = ch
+        if (mode != "fill") {
+            val targetAr = when {
+                forcedAr > 0f -> forcedAr
+                videoW > 0 && videoH > 0 -> videoW.toFloat() / videoH.toFloat()
+                else -> cw.toFloat() / ch.toFloat()
+            }
+            val containerAr = cw.toFloat() / ch.toFloat()
+            // fit ve cover icin SurfaceView konteyner icinde tam orantili tutulur;
+            // cover carpani applyScale() icinde scaleX/scaleY + clipBounds ile uygulanir.
+            if (containerAr > targetAr) {
+                vh = ch
+                vw = Math.round(ch * targetAr)
+            } else {
+                vw = cw
+                vh = Math.round(cw / targetAr)
+            }
+        }
+        sv.measure(
+            MeasureSpec.makeMeasureSpec(vw.coerceAtLeast(1), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(vh.coerceAtLeast(1), MeasureSpec.EXACTLY)
+        )
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val cw = right - left
+        val ch = bottom - top
+        val vw = sv.measuredWidth
+        val vh = sv.measuredHeight
+        val l = (cw - vw) / 2
+        val t = (ch - vh) / 2
+        sv.layout(l, t, l + vw, t + vh)
+        applyScale()
+    }
+
+    private fun applyScale() {
+        val cw = width
+        val ch = height
+        val vw = sv.width
+        val vh = sv.height
+        if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) return
+
+        val coverScale = if (mode == "cover") {
+            Math.max(cw.toFloat() / vw.toFloat(), ch.toFloat() / vh.toFloat())
+        } else {
+            1.0f
+        }
+        val totalScale = (coverScale * zoom).coerceIn(0.5f, 4.0f)
+        sv.pivotX = vw / 2f
+        sv.pivotY = vh / 2f
+        sv.scaleX = totalScale
+        sv.scaleY = totalScale
+
+        if (totalScale > 1.001f || vw > cw || vh > ch) {
+            val halfW = cw / (2.0 * totalScale)
+            val halfH = ch / (2.0 * totalScale)
+            val cl = Math.max(0, Math.ceil(vw / 2.0 - halfW).toInt())
+            val ct = Math.max(0, Math.ceil(vh / 2.0 - halfH).toInt())
+            val cr = Math.min(vw, Math.floor(vw / 2.0 + halfW).toInt())
+            val cb = Math.min(vh, Math.floor(vh / 2.0 + halfH).toInt())
+            if (cl == 0 && ct == 0 && cr == vw && cb == vh) {
+                sv.clipBounds = null
+            } else if (cr > cl && cb > ct) {
+                sv.clipBounds = Rect(cl, ct, cr, cb)
+            }
+        } else {
+            sv.clipBounds = null
+        }
+    }
+}
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ExoHolder(
     val id: Int,
@@ -41,7 +176,7 @@ class ExoHolder(
     val sink: (Map<String, Any?>) -> Unit
 ) {
     private val h = Handler(Looper.getMainLooper())
-    private val views = ArrayList<SurfaceView>()
+    private val views = ArrayList<ExoPlatformView>()
     private val audioGroups = ArrayList<Tracks.Group>()
     private val textGroups = ArrayList<Tracks.Group>()
     private val ts = DefaultTrackSelector(ctx)
@@ -49,6 +184,11 @@ class ExoHolder(
     private var released = false
     private var retries = 0
     private var lastUrl: String? = null
+    private var videoW = 0
+    private var videoH = 0
+    private var mode = "fit"
+    private var zoom = 1.0f
+    private var forcedAr = 0.0f
 
     private val tick = object : Runnable {
         override fun run() {
@@ -114,7 +254,13 @@ class ExoHolder(
 
             override fun onVideoSizeChanged(v: VideoSize) {
                 val w = (v.width * v.pixelWidthHeightRatio).toInt()
-                send(mapOf("k" to "size", "w" to w, "h" to v.height))
+                val vh = v.height
+                if (w > 0 && vh > 0) {
+                    videoW = w
+                    videoH = vh
+                    for (pv in views) pv.updateVideoSize(w, vh)
+                }
+                send(mapOf("k" to "size", "w" to w, "h" to vh))
             }
 
             override fun onTracksChanged(t: Tracks) {
@@ -199,17 +345,28 @@ class ExoHolder(
         send(mapOf("k" to "tracks", "audio" to a, "sub" to s))
     }
 
-    fun attach(v: SurfaceView) {
-        views.add(v)
-        p.setVideoSurfaceView(v)
+    fun attach(pv: ExoPlatformView) {
+        views.add(pv)
+        if (videoW > 0 && videoH > 0) pv.updateVideoSize(videoW, videoH)
+        if (!pv.preview) pv.updateDisplay(mode, zoom, forcedAr)
+        p.setVideoSurfaceView(pv.surface)
     }
 
-    fun detach(v: SurfaceView) {
-        val wasTop = views.isNotEmpty() && views[views.size - 1] === v
-        views.remove(v)
+    fun detach(pv: ExoPlatformView) {
+        val wasTop = views.isNotEmpty() && views[views.size - 1] === pv
+        views.remove(pv)
         if (wasTop) {
-            if (views.isNotEmpty()) p.setVideoSurfaceView(views[views.size - 1])
-            else p.clearVideoSurfaceView(v)
+            if (views.isNotEmpty()) p.setVideoSurfaceView(views[views.size - 1].surface)
+            else p.clearVideoSurfaceView(pv.surface)
+        }
+    }
+
+    fun setDisplay(m: String, z: Float, a: Float) {
+        mode = if (m == "cover" || m == "fill") m else "fit"
+        zoom = z.coerceIn(0.5f, 3.0f)
+        forcedAr = if (a > 0f) a else 0f
+        for (pv in views) {
+            if (!pv.preview) pv.updateDisplay(mode, zoom, forcedAr)
         }
     }
 
@@ -265,7 +422,7 @@ class ExoHolder(
 
 object ExoPlugin {
     val holders = HashMap<Int, ExoHolder>()
-    val pending = HashMap<Int, ArrayList<SurfaceView>>()
+    val pending = HashMap<Int, ArrayList<ExoPlatformView>>()
     var appCtx: Context? = null
     var activity: Activity? = null
 
@@ -303,7 +460,6 @@ object ExoPlugin {
             }
         }
     }
-    private val main = Handler(Looper.getMainLooper())
 
     fun register(engine: FlutterEngine, ctx: Context, act: Activity?) {
         appCtx = ctx
@@ -344,6 +500,12 @@ object ExoPlugin {
             "pause" -> hd.pause()
             "seek" -> hd.seek(num(call, "ms"))
             "rate" -> hd.rate((call.argument<Number>("r") ?: 1.0).toFloat())
+            "fit" -> hd.setDisplay(
+                call.argument<String>("mode") ?: "fit",
+                (call.argument<Number>("zoom") ?: 1.0).toFloat(),
+                (call.argument<Number>("ar") ?: 0.0).toFloat()
+            )
+            "reconnect" -> Unit
             "audio" -> hd.audio(call.argument<String>("tid") ?: "auto")
             "sub" -> hd.sub(call.argument<String>("tid") ?: "no")
             "dispose" -> {
@@ -356,24 +518,30 @@ object ExoPlugin {
 
 class ExoViewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context?, viewId: Int, args: Any?): PlatformView {
-        val id = ((args as? Map<*, *>)?.get("id") as? Number)?.toInt() ?: -1
-        return ExoPlatformView(context ?: ExoPlugin.appCtx!!, id)
+        val map = args as? Map<*, *>
+        val id = (map?.get("id") as? Number)?.toInt() ?: -1
+        val preview = (map?.get("preview") as? Boolean) ?: false
+        return ExoPlatformView(context ?: ExoPlugin.appCtx!!, id, preview)
     }
 }
 
-class ExoPlatformView(ctx: Context, private val pid: Int) : PlatformView {
-    private val sv = SurfaceView(ctx)
+class ExoPlatformView(ctx: Context, private val pid: Int, val preview: Boolean) : PlatformView {
+    private val frame = ExoAspectFrame(ctx)
+    val surface: SurfaceView get() = frame.sv
 
     init {
         val h = ExoPlugin.holders[pid]
-        if (h != null) h.attach(sv)
-        else ExoPlugin.pending.getOrPut(pid) { ArrayList() }.add(sv)
+        if (h != null) h.attach(this)
+        else ExoPlugin.pending.getOrPut(pid) { ArrayList() }.add(this)
     }
 
-    override fun getView(): View = sv
+    fun updateVideoSize(w: Int, h: Int) = frame.setVideoSize(w, h)
+    fun updateDisplay(m: String, z: Float, a: Float) = frame.setDisplay(m, z, a)
+
+    override fun getView(): View = frame
 
     override fun dispose() {
         val h = ExoPlugin.holders[pid]
-        if (h != null) h.detach(sv) else ExoPlugin.pending[pid]?.remove(sv)
+        if (h != null) h.detach(this) else ExoPlugin.pending[pid]?.remove(this)
     }
 }
