@@ -2,6 +2,7 @@ import 'ambient_glow.dart';
 import 'player.dart';
 import 'exo.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -23,6 +24,7 @@ part 'tv_extra.dart';
 part 'tv_wide.dart';
 part 'tv_img.dart';
 part 'tv_welcome.dart';
+part 'tv_notif.dart';
 
 
 
@@ -1803,6 +1805,13 @@ class _TvHomeState extends State<TvHome> {
   bool _reloading = false;
   DateTime? _lastBack;
   Timer? _tabT;
+  bool _notifOpen = false;
+  bool _notifChecking = false;
+  List<_TvEpAlert> _notifItems = const [];
+  String? _notifToast;
+  Timer? _notifToastT;
+  Timer? _notifInitT;
+  final FocusNode _notifBellFocus = FocusNode(debugLabel: 'notif-bell');
   void _focusTab(int i) {
     _tabT?.cancel();
     if (tab == i) return;
@@ -1827,7 +1836,10 @@ class _TvHomeState extends State<TvHome> {
         content: Text('Listeler yenileniyor...'),
         duration: Duration(seconds: 2)));
     d.both.then((_) {}, onError: (_) {}).whenComplete(() {
-      if (mounted) setState(() => _reloading = false);
+      if (mounted) {
+        setState(() => _reloading = false);
+        _checkNotifs(showToast: true);
+      }
     });
   }
 
@@ -1839,12 +1851,98 @@ class _TvHomeState extends State<TvHome> {
   void initState() {
     super.initState();
     Refresh.tick.addListener(_rf);
+    _notifItems = _TvEpAlerts.load();
+    _notifInitT = Timer(const Duration(seconds: 2), () {
+      if (mounted) _checkNotifs(showToast: true);
+    });
+  }
+
+  void _showNotifToast(String msg) {
+    _notifToastT?.cancel();
+    if (!mounted) return;
+    setState(() => _notifToast = msg);
+    _notifToastT = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _notifToast = null);
+    });
+  }
+
+  Future<void> _checkNotifs({bool showToast = false}) async {
+    if (_notifChecking) return;
+    if (mounted) setState(() => _notifChecking = true);
+    try {
+      final list = await _TvEpAlerts.check(widget.x);
+      if (!mounted) return;
+      setState(() {
+        _notifItems = list;
+        _notifChecking = false;
+      });
+      final total = _TvEpAlerts.totalCount(list);
+      if (showToast && total > 0 && !_notifOpen) {
+        _showNotifToast('Favori dizilerinde $total yeni bölüm var');
+      }
+    } catch (_) {
+      if (mounted) setState(() => _notifChecking = false);
+    }
+  }
+
+  void _openNotif() {
+    _tabT?.cancel();
+    _notifToastT?.cancel();
+    setState(() {
+      _notifToast = null;
+      _notifOpen = true;
+    });
+  }
+
+  void _closeNotif() {
+    if (!_notifOpen) return;
+    setState(() => _notifOpen = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifBellFocus.requestFocus();
+    });
+  }
+
+  Future<void> _watchNotif(_TvEpAlert it) async {
+    final next = await _TvEpAlerts.markRead(it.seriesId);
+    if (!mounted) return;
+    setState(() {
+      _notifItems = next;
+      _notifOpen = false;
+    });
+    if (it.episode != null) {
+      await Navigator.push(
+        context,
+        UiX.route(PlayerScreen(
+          widget.x.url(it.episode!),
+          it.episode!,
+          urlOf: widget.x.url,
+          seriesTitle: it.title,
+        )),
+      );
+      Refresh.tick.value++;
+    } else {
+      await openItem(context, widget.x, it.series);
+      Refresh.tick.value++;
+    }
+  }
+
+  Future<void> _readOneNotif(String sid) async {
+    final next = await _TvEpAlerts.markRead(sid);
+    if (mounted) setState(() => _notifItems = next);
+  }
+
+  Future<void> _readAllNotif() async {
+    final next = await _TvEpAlerts.clearAll();
+    if (mounted) setState(() => _notifItems = next);
   }
 
   @override
   void dispose() {
     Refresh.tick.removeListener(_rf);
     _tabT?.cancel();
+    _notifInitT?.cancel();
+    _notifToastT?.cancel();
+    _notifBellFocus.dispose();
     super.dispose();
   }
   static const _icons = [
@@ -2036,12 +2134,93 @@ class _TvHomeState extends State<TvHome> {
             for (final i in _order) _navItem(context, i),
             const Spacer(),
             _reloadBtn(context),
-            SizedBox(width: _s(context, 12)),
+            SizedBox(width: _s(context, 10)),
+            _notifBtn(context),
+            SizedBox(width: _s(context, 10)),
             Icon(Icons.wifi_rounded,
                 size: _s(context, 20), color: Colors.white70),
-            SizedBox(width: _s(context, 12)),
+            SizedBox(width: _s(context, 10)),
             const _TvClock(compact: true),
           ])));
+
+  Widget _notifBtn(BuildContext context) => TvTile(
+        bare: true,
+        focusNode: _notifBellFocus,
+        scale: 1.08,
+        onFocus: () => _tabT?.cancel(),
+        onTap: _openNotif,
+        builder: (c, f) {
+          final p = TvTheme.p;
+          final cnt = _TvEpAlerts.totalCount(_notifItems);
+          final isAnt = p.id == 'antrasit';
+          final glow =
+              isAnt ? p.mark.withAlpha(0x45) : p.accent.withAlpha(0x88);
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: EdgeInsets.symmetric(
+              horizontal: _s(c, 9),
+              vertical: _s(c, 7),
+            ),
+            decoration: BoxDecoration(
+              color: f ? _glass : const Color(0x14FFFFFF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: f
+                    ? _glow.withAlpha(0xC0)
+                    : (cnt > 0 ? p.mark.withAlpha(0x70) : Colors.white12),
+                width: f ? 1.5 : 1,
+              ),
+              boxShadow: f
+                  ? <BoxShadow>[
+                      BoxShadow(color: glow, blurRadius: 12),
+                    ]
+                  : null,
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Icon(
+                  cnt > 0
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_none_rounded,
+                  size: _s(c, 20),
+                  color: (f || cnt > 0) ? Colors.white : Colors.white70,
+                ),
+                if (cnt > 0)
+                  Positioned(
+                    right: -_s(c, 6),
+                    top: -_s(c, 6),
+                    child: Container(
+                      constraints: BoxConstraints(
+                        minWidth: _s(c, 16),
+                        minHeight: _s(c, 16),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: _s(c, 4),
+                        vertical: _s(c, 1),
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.btn,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.bgEnd, width: 1.2),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        cnt > 99 ? '99+' : '$cnt',
+                        style: TextStyle(
+                          color: p.onBtn,
+                          fontSize: _s(c, 9.5),
+                          fontWeight: FontWeight.w900,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 
   Widget _reloadBtn(BuildContext context) => TvTile(
         bare: true,
@@ -2089,6 +2268,10 @@ class _TvHomeState extends State<TvHome> {
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
+          if (_notifOpen) {
+            _closeNotif();
+            return;
+          }
           if (tab != 0) {
             _tabT?.cancel();
             setState(() => tab = 0);
@@ -2111,19 +2294,52 @@ class _TvHomeState extends State<TvHome> {
                 decoration: _tvBgDeco,
                 child: Stack(children: [
                   Positioned.fill(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: tab == 0 ? 0 : _s(context, 70),
+                    child: ExcludeFocus(
+                      excluding: _notifOpen,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: tab == 0 ? 0 : _s(context, 70),
+                        ),
+                        child: pages,
                       ),
-                      child: pages,
                     ),
                   ),
                   Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
-                    child: _topBar(context),
+                    child: ExcludeFocus(
+                      excluding: _notifOpen,
+                      child: _topBar(context),
+                    ),
                   ),
+                  if (_notifToast != null && !_notifOpen)
+                    Positioned(
+                      right: _s(context, 28),
+                      bottom: _s(context, 26),
+                      child: _TvNotifToast(text: _notifToast!),
+                    ),
+                  if (_notifOpen) ...[
+                    Positioned.fill(
+                      child: GestureDetector(
+                        onTap: _closeNotif,
+                        child: Container(color: const Color(0x70000000)),
+                      ),
+                    ),
+                    Positioned(
+                      top: _s(context, 68),
+                      right: _s(context, 28),
+                      child: _TvNotifPanel(
+                        items: _notifItems,
+                        checking: _notifChecking,
+                        onWatch: _watchNotif,
+                        onReadOne: _readOneNotif,
+                        onReadAll: _readAllNotif,
+                        onRefresh: () => _checkNotifs(showToast: false),
+                        onClose: _closeNotif,
+                      ),
+                    ),
+                  ],
                 ]))));
   }
 }
