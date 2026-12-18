@@ -1,3 +1,4 @@
+import 'ambient_glow.dart';
 import 'player.dart';
 import 'exo.dart';
 import 'dart:async';
@@ -1130,6 +1131,7 @@ class _TvHeroState extends State<TvHero> {
         child: SizedBox(
           height: _s(context, 430),
           child: Stack(fit: StackFit.expand, children: [
+PosterAmbientGlow(imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: TvTheme.p.accent, opacity: 0.46, center: const Alignment(0.15, -0.25), radius: 0.95),
             ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (r) => const LinearGradient(
