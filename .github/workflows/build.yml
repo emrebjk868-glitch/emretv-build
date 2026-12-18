@@ -22,8 +22,9 @@ jobs:
       - run: cp -r icons/* android/app/src/main/res/
       - name: Surum numarasi
         run: |
-          KOD=$((100000+GITHUB_RUN_NUMBER))
-          sed -i -E "s/versionCode[ =].*/versionCode = $KOD/; s/versionName[ =].*/versionName = \"6.4.$GITHUB_RUN_NUMBER\"/" android/app/build.gradle
+          NO=$((200+GITHUB_RUN_NUMBER))
+          KOD=$((100000+NO))
+          sed -i -E "s/versionCode[ =].*/versionCode = $KOD/; s/versionName[ =].*/versionName = \"6.4.$NO\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
       - run: flutter pub get
       - run: python3 tools/pin_by_date.py 2024-12-01
