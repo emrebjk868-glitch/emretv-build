@@ -421,7 +421,7 @@ class _PlayerState extends State<PlayerScreen> {
               ListTile(autofocus: !focusPic, leading: const Icon(Icons.speed), title: Text('Hız: ${speed}x'),
                   onTap: () { Navigator.pop(c); speedMenu(); }),
               ListTile(leading: const Icon(Icons.aspect_ratio), title: Text('Görüntü: ${fitNames[fit]}'),
-                  onTap: () { Navigator.pop(c); nextFit(); }),
+                  onTap: () { Navigator.pop(c); _fitMenu(); }),
               ListTile(autofocus: focusPic, leading: const Icon(Icons.palette),
                   title: Text('Renk canlılığı: ${tvPicNames[pic]}'),
                   onTap: () {
@@ -445,8 +445,42 @@ class _PlayerState extends State<PlayerScreen> {
   bool showQuality = false;
   bool ready = false, closed = false;
 
-  static const fits = [BoxFit.contain, BoxFit.cover, BoxFit.fill, BoxFit.contain, BoxFit.contain];
-  static const fitNames = ['Sığdır', 'Kapla', 'Uzat', 'Yakınlaştır 1.15x', 'Yakınlaştır 1.33x'];
+  // FILM_TIVIMATE_FIT_V2
+  static const fits = [
+    BoxFit.contain, BoxFit.cover, BoxFit.fill,
+    BoxFit.contain, BoxFit.contain,
+    BoxFit.contain, BoxFit.contain, BoxFit.contain, BoxFit.contain,
+  ];
+  static const fitNames = [
+    'Sığdır', 'Kapla', 'Uzat',
+    'Yakınlaştır 1.15x', 'Yakınlaştır 1.33x',
+    '4:3', '16:9', '2.35:1', 'Küçült 0.88x',
+  ];
+  static const _fitModes = [
+    'fit', 'cover', 'fill',
+    'fit', 'fit',
+    'fit', 'fit', 'fit', 'fit',
+  ];
+  static const _fitZooms = [
+    1.0, 1.0, 1.0,
+    1.15, 1.33,
+    1.0, 1.0, 1.0, 0.88,
+  ];
+  static const _fitAspects = [
+    0.0, 0.0, 0.0,
+    0.0, 0.0,
+    4.0 / 3.0, 16.0 / 9.0, 2.35, 0.0,
+  ];
+  static const _mpvZooms = [
+    '0', '0', '0',
+    '0.2016', '0.4114',
+    '0', '0', '0', '-0.1844',
+  ];
+  static const _mpvAspects = [
+    'no', 'no', 'no',
+    'no', 'no',
+    '4:3', '16:9', '2.35', 'no',
+  ];
   int fit = (Store.prefs.getInt('fit') ?? 1)
       .clamp(0, UiX.tv ? fits.length - 1 : 2)
       .toInt();
@@ -724,20 +758,104 @@ class _PlayerState extends State<PlayerScreen> {
           ]));
 
   bool _fitDone = false;
+  String get _fitKey {
+    if (widget.item.kind == Kind.series &&
+        (widget.seriesTitle ?? '').trim().isNotEmpty) {
+      final norm = widget.seriesTitle!
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9ğüşıöç]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      if (norm.isNotEmpty) return 'fit_series_$norm';
+    }
+    return 'fit_item_${widget.item.key}';
+  }
+
+  void _sayFit([String? prefix]) {
+    final w = player.state.width, h = player.state.height;
+    final res = (w != null && h != null && w > 0 && h > 0) ? '  ${w}x$h' : '';
+    say('${prefix ?? fitNames[fit]}$res');
+  }
+
   Future<void> _applyFit() async {
     try {
+      if (player is! Player) {
+        await (player as dynamic).setDisplayMode(
+          mode: _fitModes[fit],
+          zoomFactor: _fitZooms[fit],
+          forcedAspect: _fitAspects[fit],
+        );
+        return;
+      }
       final p = player.platform as dynamic;
       await p.setProperty('panscan', fit == 1 ? '1.0' : '0.0');
       await p.setProperty('keepaspect', fit == 2 ? 'no' : 'yes');
-      await p.setProperty('video-zoom', fit == 3 ? '0.2016' : fit == 4 ? '0.4150' : '0');
+      await p.setProperty('video-zoom', _mpvZooms[fit]);
+      await p.setProperty('video-aspect-override', _mpvAspects[fit]);
     } catch (_) {}
   }
 
-  void nextFit() {
-    setState(() => fit = (fit + 1) % fits.length);
+  void _setFit(int idx, {bool applyAll = false}) {
+    final maxIdx = UiX.tv ? fits.length - 1 : 2;
+    setState(() => fit = idx.clamp(0, maxIdx).toInt());
     _applyFit();
-    Store.prefs.setInt('fit', fit);
-    say('${fitNames[fit]}  ${player.state.width}x${player.state.height}');
+    if (applyAll) {
+      Store.prefs.setInt('fit', fit);
+      final keys = Store.prefs
+          .getKeys()
+          .where((k) => k.startsWith('fit_item_') || k.startsWith('fit_series_'))
+          .toList();
+      for (final k in keys) {
+        Store.prefs.remove(k);
+      }
+      _sayFit('${fitNames[fit]} (tümüne uygulandı)');
+    } else {
+      Store.prefs.setInt(_fitKey, fit);
+      _sayFit();
+    }
+  }
+
+  void _fitMenu() {
+    final maxCount = UiX.tv ? fits.length : 3;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: TvTheme.p.bgMid,
+      builder: (c) => FocusScope(
+        autofocus: true,
+        child: ListView(shrinkWrap: true, children: [
+          const ListTile(
+            title: Text('Görüntü Modu', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          for (var i = 0; i < maxCount; i++)
+            ListTile(
+              autofocus: i == fit,
+              leading: Icon(
+                i == fit ? Icons.check_circle : Icons.aspect_ratio,
+                color: i == fit ? TvTheme.p.accent : null,
+              ),
+              title: Text(fitNames[i]),
+              onTap: () {
+                Navigator.pop(c);
+                _setFit(i);
+              },
+            ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.done_all),
+            title: Text('Tümüne uygula: ${fitNames[fit]}'),
+            onTap: () {
+              Navigator.pop(c);
+              _setFit(fit, applyAll: true);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void nextFit() {
+    final maxCount = UiX.tv ? fits.length : 3;
+    _setFit((fit + 1) % maxCount);
   }
 
   void persist() {
@@ -850,6 +968,10 @@ class _PlayerState extends State<PlayerScreen> {
     ]);
     HardwareKeyboard.instance.addHandler(_tvKey);
     tvReg(player);
+    final savedFit = Store.prefs.getInt(_fitKey);
+    if (savedFit != null) {
+      fit = savedFit.clamp(0, UiX.tv ? fits.length - 1 : 2).toInt();
+    }
     watchQuality();
     start();
   }
@@ -874,6 +996,7 @@ class _PlayerState extends State<PlayerScreen> {
       } catch (_) {}
     }
     await player.open(Media(widget.url));
+    if (player is! Player) _applyFit();
     if (live) {
       _startLiveDog();
     }
@@ -1108,12 +1231,10 @@ class _PlayerState extends State<PlayerScreen> {
             Positioned.fill(
               child: player is! Player
                   ? ExoView(
-                      key: ValueKey(fit),
                       player: player,
                       fit: fits[fit],
                       subStyle: SubStyle.cfg(UiX.tv).style)
                   : Video(
-                key: ValueKey(fit),
                 controller: controller,
                 fit: fits[fit],
                 filterQuality: FilterQuality.medium,

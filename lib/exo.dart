@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -73,7 +74,19 @@ class _ExoPlat {
   _ExoPlat(this.p);
   Future<dynamic> getProperty(String k) async => '';
   Future<void> setProperty(String k, String v) async {
-    if (k == 'start') p._startMs = ((double.tryParse(v) ?? 0) * 1000).round();
+    if (k == 'start') {
+      p._startMs = ((double.tryParse(v) ?? 0) * 1000).round();
+    } else if (k == 'video-zoom') {
+      final vz = double.tryParse(v) ?? 0.0;
+      final z = vz == 0.0 ? 1.0 : math.pow(2.0, vz).toDouble();
+      await p.setDisplayMode(
+        mode: p.fitMode.value,
+        zoomFactor: z,
+        forcedAspect: p.aspectOverride.value,
+      );
+    } else if (k == 'stream-lavf-o') {
+      await p._call('reconnect', {'v': v});
+    }
   }
 }
 
@@ -88,6 +101,11 @@ class ExoPlayer {
   final ExoState state = ExoState();
   final ExoStreams stream = ExoStreams();
   final ValueNotifier<String> cue = ValueNotifier<String>('');
+  final ValueNotifier<Size?> videoSize = ValueNotifier<Size?>(null);
+  final ValueNotifier<String> fitMode = ValueNotifier<String>('fit');
+  final ValueNotifier<double> zoom = ValueNotifier<double>(1.0);
+  final ValueNotifier<double> aspectOverride = ValueNotifier<double>(0.0);
+  bool _modeSet = false;
   late final _ExoPlat platform = _ExoPlat(this);
 
   List<_Cue> _ext = const [];
@@ -158,6 +176,7 @@ class ExoPlayer {
         if (w != null && h != null && w > 0 && h > 0) {
           state.width = w;
           state.height = h;
+          videoSize.value = Size(w.toDouble(), h.toDouble());
           _add(stream._width, w);
           _add(stream._height, h);
         }
@@ -186,7 +205,7 @@ class ExoPlayer {
     final u = media is String ? media : '${(media as dynamic).uri}';
     state.completed = false;
     state.position = Duration.zero;
-    state.playing = true;
+    state.playing = play;
     _add(stream._completed, false);
     _embCue = '';
     _ext = const [];
@@ -209,6 +228,24 @@ class ExoPlayer {
   }
 
   Future<void> setRate(double r) => _call('rate', {'r': r});
+
+  Future<void> setDisplayMode({
+    required String mode, // 'fit' | 'cover' | 'fill'
+    double zoomFactor = 1.0,
+    double forcedAspect = 0.0,
+    double? zoom,
+    double? aspectOverride,
+  }) async {
+    final m = (mode == 'cover' || mode == 'fill') ? mode : 'fit';
+    final z = (zoom ?? zoomFactor).clamp(0.5, 3.0).toDouble();
+    final arRaw = aspectOverride ?? forcedAspect;
+    final ar = arRaw > 0 ? arRaw : 0.0;
+    _modeSet = true;
+    fitMode.value = m;
+    this.zoom.value = z;
+    this.aspectOverride.value = ar;
+    await _call('fit', {'mode': m, 'zoom': z, 'ar': ar});
+  }
 
   Future<void> setAudioTrack(dynamic t) => _call('audio', {'tid': '${t.id}'});
 
@@ -281,14 +318,34 @@ class ExoPlayer {
   }
 }
 
-class ExoView extends StatelessWidget {
+// TIVIMATE_FIT_V2
+class ExoView extends StatefulWidget {
   final dynamic player;
   final BoxFit fit;
   final TextStyle? subStyle;
-  const ExoView(
-      {super.key, required this.player, this.fit = BoxFit.contain, this.subStyle});
+  final bool preview;
+  const ExoView({
+    super.key,
+    required this.player,
+    this.fit = BoxFit.contain,
+    this.subStyle,
+    this.preview = false,
+  });
 
-  Widget _surface(ExoPlayer p) => PlatformViewLink(
+  @override
+  State<ExoView> createState() => _ExoViewState();
+}
+
+class _ExoViewState extends State<ExoView> {
+  late Widget _pv;
+
+  String _fitModeOf(BoxFit f) => f == BoxFit.cover
+      ? 'cover'
+      : f == BoxFit.fill
+          ? 'fill'
+          : 'fit';
+
+  Widget _buildSurface(ExoPlayer p) => PlatformViewLink(
         viewType: 'emretv/exoview',
         surfaceFactory: (context, controller) => AndroidViewSurface(
           controller: controller as AndroidViewController,
@@ -300,7 +357,10 @@ class ExoView extends StatelessWidget {
             id: params.id,
             viewType: 'emretv/exoview',
             layoutDirection: TextDirection.ltr,
-            creationParams: <String, Object?>{'id': p.id},
+            creationParams: <String, Object?>{
+              'id': p.id,
+              'preview': widget.preview,
+            },
             creationParamsCodec: const StandardMessageCodec(),
             onFocus: () => params.onFocusChanged(true),
           )
@@ -310,35 +370,33 @@ class ExoView extends StatelessWidget {
       );
 
   @override
+  void initState() {
+    super.initState();
+    final p = widget.player as ExoPlayer;
+    _pv = _buildSurface(p);
+    if (!widget.preview && !p._modeSet && widget.fit != BoxFit.contain) {
+      p.setDisplayMode(mode: _fitModeOf(widget.fit));
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ExoView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final p = widget.player as ExoPlayer;
+    if (oldWidget.player != widget.player || oldWidget.preview != widget.preview) {
+      _pv = _buildSurface(p);
+    }
+    if (!widget.preview && !p._modeSet && oldWidget.fit != widget.fit) {
+      p.setDisplayMode(mode: _fitModeOf(widget.fit));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final p = player as ExoPlayer;
+    final p = widget.player as ExoPlayer;
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
-      StreamBuilder<int?>(
-        stream: p.stream.height,
-        initialData: p.state.height,
-        builder: (c, _) => LayoutBuilder(builder: (c, cons) {
-          final cw = cons.maxWidth, ch = cons.maxHeight;
-          var vw = cw, vh = ch;
-          final w = p.state.width, h = p.state.height;
-          if (w != null && h != null && w > 0 && h > 0 && fit != BoxFit.fill) {
-            final ar = w / h;
-            final wide = cw / ch > ar;
-            if (fit == BoxFit.cover) {
-              vw = wide ? cw : ch * ar;
-              vh = wide ? cw / ar : ch;
-            } else {
-              vw = wide ? ch * ar : cw;
-              vh = wide ? ch : cw / ar;
-            }
-          }
-          return ClipRect(
-              child: OverflowBox(
-                  maxWidth: vw,
-                  maxHeight: vh,
-                  child: SizedBox(width: vw, height: vh, child: _surface(p))));
-        }),
-      ),
+      _pv,
       Positioned(
         left: 24,
         right: 24,
@@ -348,15 +406,18 @@ class ExoView extends StatelessWidget {
             valueListenable: p.cue,
             builder: (c, t, _) => t.isEmpty
                 ? const SizedBox.shrink()
-                : Text(t,
+                : Text(
+                    t,
                     textAlign: TextAlign.center,
-                    style: subStyle ??
+                    style: widget.subStyle ??
                         const TextStyle(
-                            color: Colors.white,
-                            fontSize: 40,
-                            height: 1.3,
-                            fontWeight: FontWeight.w600,
-                            backgroundColor: Color(0x99000000))),
+                          color: Colors.white,
+                          fontSize: 40,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          backgroundColor: Color(0x99000000),
+                        ),
+                  ),
           ),
         ),
       ),
