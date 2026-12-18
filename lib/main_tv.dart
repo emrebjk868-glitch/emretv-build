@@ -1178,7 +1178,7 @@ class _TvHeroState extends State<TvHero> {
                 ),
               ]),
             ),
-            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.65, 1.0]).createShader(r), child: PosterAmbientGlow(imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: TvTheme.p.accent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
+            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.65, 1.0]).createShader(r), child: PosterAmbientGlow(cacheKey: item.key, isFallbackImage: h.backdrop.isEmpty, imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: Colors.transparent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
             Positioned(
               left: _s(context, 44),
               top: _s(context, 86),
