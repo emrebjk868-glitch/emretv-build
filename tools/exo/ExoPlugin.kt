@@ -182,6 +182,8 @@ class ExoHolder(
     private val ts = DefaultTrackSelector(ctx)
     val p: ExoPlayer
     private var released = false
+    private var wantPlay = false
+    private var retryRun: Runnable? = null
     private var retries = 0
     private var lastUrl: String? = null
     private var videoW = 0
@@ -193,7 +195,7 @@ class ExoHolder(
     private val tick = object : Runnable {
         override fun run() {
             if (released) return
-            sendPos()
+            if (!ExoPlugin.appPaused) sendPos()
             h.postDelayed(this, 300)
         }
     }
@@ -236,7 +238,7 @@ class ExoHolder(
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build(),
-            false
+            true
         )
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -285,14 +287,18 @@ class ExoHolder(
 
             override fun onPlayerError(error: PlaybackException) {
                 send(mapOf("k" to "err", "m" to error.errorCodeName))
-                if (retries < 6 && lastUrl != null && !released) {
+                cancelRetry()
+                if (retries < 6 && lastUrl != null && !released && wantPlay && !ExoPlugin.appPaused) {
                     retries++
-                    h.postDelayed({
-                        if (!released) {
+                    val r = Runnable {
+                        retryRun = null
+                        if (!released && wantPlay && !ExoPlugin.appPaused) {
                             p.prepare()
                             p.playWhenReady = true
                         }
-                    }, 1500)
+                    }
+                    retryRun = r
+                    h.postDelayed(r, 1500)
                 }
             }
         })
@@ -370,16 +376,48 @@ class ExoHolder(
         }
     }
 
+    private fun cancelRetry() {
+        retryRun?.let { h.removeCallbacks(it) }
+        retryRun = null
+    }
     fun open(url: String, startMs: Long, play: Boolean) {
+        if (released) return
+        cancelRetry()
         lastUrl = url
         retries = 0
+        wantPlay = play
+        val shouldPlay = play && !ExoPlugin.appPaused
+        if (shouldPlay) ExoPlugin.pauseOthers(id)
         p.setMediaItem(MediaItem.fromUri(url), if (startMs > 0) startMs else C.TIME_UNSET)
         p.prepare()
-        p.playWhenReady = play
+        p.playWhenReady = shouldPlay
     }
-
-    fun play() { p.playWhenReady = true }
-    fun pause() { p.playWhenReady = false }
+    fun play() {
+        if (released) return
+        wantPlay = true
+        if (ExoPlugin.appPaused) return
+        ExoPlugin.pauseOthers(id)
+        if (p.playbackState == Player.STATE_IDLE && lastUrl != null) {
+            p.setMediaItem(MediaItem.fromUri(lastUrl!!))
+            p.prepare()
+        }
+        p.playWhenReady = true
+    }
+    fun pause() {
+        wantPlay = false
+        cancelRetry()
+        if (released) return
+        p.playWhenReady = false
+    }
+    fun stop() {
+        wantPlay = false
+        cancelRetry()
+        if (released) return
+        try {
+            p.playWhenReady = false
+            p.stop()
+        } catch (e: Exception) {}
+    }
     fun seek(ms: Long) { p.seekTo(ms) }
     fun rate(r: Float) { p.playbackParameters = PlaybackParameters(r) }
 
@@ -414,8 +452,15 @@ class ExoHolder(
     }
 
     fun release() {
+        if (released) return
         released = true
+        wantPlay = false
+        cancelRetry()
         h.removeCallbacksAndMessages(null)
+        try { p.playWhenReady = false } catch (e: Exception) {}
+        try { p.stop() } catch (e: Exception) {}
+        try { p.clearVideoSurface() } catch (e: Exception) {}
+        views.clear()
         try { p.release() } catch (e: Exception) {}
     }
 }
@@ -425,6 +470,34 @@ object ExoPlugin {
     val pending = HashMap<Int, ArrayList<ExoPlatformView>>()
     var appCtx: Context? = null
     var activity: Activity? = null
+    @Volatile var appPaused = false
+    private var boundEngine: FlutterEngine? = null
+    fun onForeground() {
+        appPaused = false
+    }
+    fun pauseAll() {
+        appPaused = true
+        for (h in holders.values.toList()) h.pause()
+    }
+    fun pauseOthers(activeId: Int) {
+        for ((k, h) in holders.toList()) {
+            if (k == activeId) continue
+            if (h.live) h.stop() else h.pause()
+        }
+    }
+    fun releaseAll() {
+        val list = holders.values.toList()
+        holders.clear()
+        pending.clear()
+        for (h in list) h.release()
+    }
+    fun releaseFor(act: Activity) {
+        if (activity === act) {
+            releaseAll()
+            activity = null
+            boundEngine = null
+        }
+    }
 
     // Kare hizi eslestirme: ekran modunu videonun kare hizinin kati olan moda alir
     fun afr(fps: Float) {
@@ -462,6 +535,9 @@ object ExoPlugin {
     }
 
     fun register(engine: FlutterEngine, ctx: Context, act: Activity?) {
+        if (boundEngine != null && boundEngine !== engine) releaseAll()
+        boundEngine = engine
+        appPaused = false
         appCtx = ctx
         activity = act
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "emretv/exo")
@@ -484,7 +560,8 @@ object ExoPlugin {
         if (call.method == "create") {
             val live = call.argument<Boolean>("live") ?: false
             val tunnel = call.argument<Boolean>("tunnel") ?: false
-            val hd = ExoHolder(id, ctx, live, tunnel) { m -> ch.invokeMethod("ev", m) }
+            holders.remove(id)?.release()
+            val hd = ExoHolder(id, ctx, live, tunnel) { m -> try { ch.invokeMethod("ev", m) } catch (e: Exception) {} }
             holders[id] = hd
             pending.remove(id)?.forEach { hd.attach(it) }
             return
@@ -498,6 +575,7 @@ object ExoPlugin {
             )
             "play" -> hd.play()
             "pause" -> hd.pause()
+            "stop" -> hd.stop()
             "seek" -> hd.seek(num(call, "ms"))
             "rate" -> hd.rate((call.argument<Number>("r") ?: 1.0).toFloat())
             "fit" -> hd.setDisplay(

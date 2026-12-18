@@ -1,3 +1,4 @@
+import 'tv_theme.dart';
 part of 'main_tv.dart';
 
 // "Izlemeye devam et" icin buyuk kartlar (kumanda ile odaklanir)
@@ -187,19 +188,17 @@ class _TvWideRowState extends State<TvWideRow> {
                               await Store.clearRecent();
                               Refresh.tick.value++;
                             },
-                            builder: (c, f) => Container(
-                                padding: EdgeInsets.symmetric(
-                                    horizontal: _s(c, 14), vertical: _s(c, 5)),
-                                decoration: BoxDecoration(
-                                    color: f ? _red : const Color(0xFF1E1E28),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                        color: f ? _red : Colors.white24)),
-                                child: Text('Tümünü sil',
-                                    style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: _s(c, 14),
-                                        fontWeight: FontWeight.w700)))),
+                            builder: (c, f) {
+                              final p = TvTheme.p;
+                              return Container(
+                                  padding: EdgeInsets.symmetric(horizontal: _s(c, 14), vertical: _s(c, 5)),
+                                  decoration: BoxDecoration(
+                                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: f ? [_red, Color.lerp(_red, Colors.black, 0.32)!] : [p.hudA.withAlpha(0xD8), Color.lerp(p.hudB, p.accentDeep, 0.25)!.withAlpha(0xD0)]),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: f ? Colors.white.withAlpha(0xD0) : p.mark.withAlpha(0x70), width: f ? 1.6 : 1.1),
+                                      boxShadow: f ? [BoxShadow(color: _red.withAlpha(0x88), blurRadius: 14, offset: const Offset(0, 3))] : null),
+                                  child: Text('Tümünü sil', style: TextStyle(color: Colors.white, fontSize: _s(c, 14), fontWeight: FontWeight.w700)));
+                            }),
                         const SizedBox(width: 14),
                         Text('Tek tek silmek için karta basıp aşağı git: ✕',
                             style: TextStyle(

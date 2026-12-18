@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 class PosterAmbientGlow extends StatefulWidget {
   final String? imageUrl;
   final Color fallbackColor;
@@ -70,14 +71,14 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
   Future<void> _extract(String url, int req) async {
     try {
       final scheme = await ColorScheme.fromImageProvider(
-        provider: NetworkImage(url),
+        provider: CachedNetworkImageProvider(url),
         brightness: Brightness.dark,
       );
       if (!mounted || req != _req) return;
       final hsl = HSLColor.fromColor(scheme.primary);
       final tuned = hsl
-          .withSaturation(hsl.saturation.clamp(0.32, 0.78).toDouble())
-          .withLightness(hsl.lightness.clamp(0.28, 0.48).toDouble())
+          .withSaturation(hsl.saturation.clamp(0.45, 0.88).toDouble())
+          .withLightness(hsl.lightness.clamp(0.38, 0.56).toDouble())
           .toColor();
       if (_cache.length >= _maxCache) {
         _cache.remove(_cache.keys.first);
@@ -94,7 +95,7 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
   @override
   Widget build(BuildContext context) {
     final alpha1 = (widget.opacity * 255).round().clamp(0, 255).toInt();
-    final alpha2 = (widget.opacity * 0.42 * 255).round().clamp(0, 255).toInt();
+    final alpha2 = (widget.opacity * 0.52 * 255).round().clamp(0, 255).toInt();
     return IgnorePointer(
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 520),
@@ -108,7 +109,7 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
               _color.withAlpha(alpha2),
               Colors.transparent,
             ],
-            stops: const <double>[0.0, 0.45, 1.0],
+            stops: const <double>[0.0, 0.50, 1.0],
           ),
         ),
       ),

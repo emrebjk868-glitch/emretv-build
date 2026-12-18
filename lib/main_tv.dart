@@ -1038,8 +1038,7 @@ class _TvHeroState extends State<TvHero> {
   void _showTop() => Scrollable.ensureVisible(context,
       duration: const Duration(milliseconds: 220), alignment: 0);
 
-  Widget _button(String label, IconData icon, bool primary,
-          VoidCallback onTap) =>
+  Widget _button(String label, IconData icon, bool primary, VoidCallback onTap) =>
       TvTile(
           bare: true,
           scale: 1.05,
@@ -1047,33 +1046,37 @@ class _TvHeroState extends State<TvHero> {
           onFocus: _showTop,
           builder: (c, f) {
             final p = TvTheme.p;
-            final fg = primary ? p.onBtn : Colors.white;
+            final isAnt = p.id == 'antrasit';
+            final glow = isAnt ? p.mark.withAlpha(f ? 0x73 : 0x3D) : p.accent.withAlpha(f ? 0xBA : 0x78);
+            final inner = Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: _s(c, 20), color: Colors.white),
+              SizedBox(width: _s(c, 8)),
+              Text(label, style: TextStyle(color: Colors.white, fontSize: _s(c, 15), fontWeight: FontWeight.w700)),
+            ]);
+            if (primary) {
+              final fillEnd = Color.lerp(p.hudB, p.accentDeep, f ? 0.72 : 0.55)!.withAlpha(0xF0);
+              return AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: EdgeInsets.all(f ? 2.0 : 1.5),
+                  decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.ring.withAlpha(f ? 0xE6 : 0x6E), f ? p.btnRing : p.mark]),
+                      boxShadow: [BoxShadow(color: glow, blurRadius: f ? 26 : 18, offset: const Offset(0, 6))]),
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(f ? 24.0 : 24.5),
+                          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA, fillEnd])),
+                      child: Padding(padding: EdgeInsets.symmetric(horizontal: _s(c, 24), vertical: _s(c, 11)), child: inner)));
+            }
             return AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding: EdgeInsets.symmetric(
-                    horizontal: _s(c, 24), vertical: _s(c, 11)),
+                padding: EdgeInsets.symmetric(horizontal: _s(c, 24), vertical: _s(c, 11)),
                 decoration: BoxDecoration(
-                    color: primary
-                        ? p.btn
-                        : Color(f ? 0x80202838 : 0x380D111A),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                        color: f
-                            ? (primary ? p.btnRing : p.ring)
-                            : (primary ? Colors.transparent : Colors.white30),
-                        width: f ? 2.2 : 1.1),
-                    boxShadow: (f && primary)
-                        ? [BoxShadow(color: p.ring.withAlpha(0x47), blurRadius: 12)]
-                        : null),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(icon, size: _s(c, 20), color: fg),
-                  SizedBox(width: _s(c, 8)),
-                  Text(label,
-                      style: TextStyle(
-                          color: fg,
-                          fontSize: _s(c, 15),
-                          fontWeight: FontWeight.w700)),
-                ]));
+                    borderRadius: BorderRadius.circular(26),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA.withAlpha(f ? 0xF0 : 0xCC), Color.lerp(p.hudB, p.accentDeep, f ? 0.48 : 0.22)!.withAlpha(f ? 0xEC : 0xBE)]),
+                    border: Border.all(color: f ? p.ring : Colors.white.withAlpha(0x5A), width: f ? 2.0 : 1.2),
+                    boxShadow: f ? [BoxShadow(color: glow, blurRadius: 18, offset: const Offset(0, 4))] : [const BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 4))]),
+                child: inner);
           });
 
   Widget _pill(String t, {Color? bg, Color? border, Color? fg}) => Container(
@@ -1081,7 +1084,7 @@ class _TvHeroState extends State<TvHero> {
       padding: EdgeInsets.symmetric(
           horizontal: _s(context, 12), vertical: _s(context, 5)),
       decoration: BoxDecoration(
-          color: bg ?? const Color(0x99161A24),
+          color: bg ?? TvTheme.p.hudA.withAlpha(0xCC),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: border ?? Colors.white24, width: 1)),
       child: Text(t,
@@ -1131,7 +1134,6 @@ class _TvHeroState extends State<TvHero> {
         child: SizedBox(
           height: _s(context, 430),
           child: Stack(fit: StackFit.expand, children: [
-PosterAmbientGlow(imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: TvTheme.p.accent, opacity: 0.46, center: const Alignment(0.15, -0.25), radius: 0.95),
             ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (r) => const LinearGradient(
@@ -1176,6 +1178,7 @@ PosterAmbientGlow(imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEm
                 ),
               ]),
             ),
+            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.65, 1.0]).createShader(r), child: PosterAmbientGlow(imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: TvTheme.p.accent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
             Positioned(
               left: _s(context, 44),
               top: _s(context, 86),
@@ -1950,16 +1953,20 @@ class _TvHomeState extends State<TvHome> {
             onFocus: () => _focusTab(i),
             builder: (c, f) {
               final on = tab == i;
-              final fg = (on || f) ? Colors.white : const Color(0xB3FFFFFF);
+              final p = TvTheme.p;
+              final fg = (on || f) ? Colors.white : const Color(0xD9FFFFFF);
+              final isAnt = p.id == 'antrasit';
+              final glow = isAnt ? p.mark.withAlpha(0x40) : p.accent.withAlpha(0x80);
               return Container(
                   padding: EdgeInsets.symmetric(
                       horizontal: _s(c, 13), vertical: _s(c, 6)),
                   decoration: BoxDecoration(
-                      color: f ? _glass : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: f ? _glow.withAlpha(0xA6) : Colors.transparent,
-                          width: 1.5)),
+                      gradient: f
+                          ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA, Color.lerp(p.hudB, p.accentDeep, 0.58)!.withAlpha(0xEC)])
+                          : (on ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA.withAlpha(0xC8), Color.lerp(p.hudB, p.accentDeep, 0.36)!.withAlpha(0xCC)]) : null),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: f ? p.ring.withAlpha(0xCC) : (on ? p.mark.withAlpha(0x99) : Colors.transparent), width: f ? 1.6 : 1.1),
+                      boxShadow: f ? [BoxShadow(color: glow, blurRadius: 16, offset: const Offset(0, 4))] : null),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       if (label == null || i == 5)

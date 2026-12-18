@@ -1031,7 +1031,9 @@ class _PlayerState extends State<PlayerScreen> {
             'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5');
       } catch (_) {}
     }
+    if (closed || !mounted) return;
     await player.open(Media(widget.url));
+    if (closed || !mounted) return;
     if (player is! Player) _applyFit();
     if (live) {
       _startLiveDog();
@@ -1964,15 +1966,19 @@ void tvReg(dynamic p) {
   if (!UiX.tv) return;
   _tvPl.add(p);
   _tvLife ??= AppLifecycleListener(onStateChange: (s) {
-    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) {
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused || s == AppLifecycleState.detached) {
       _tvWas.clear();
       for (final x in _tvPl) {
-        if (x.state.playing) _tvWas.add(x);
-        x.pause();
+        try {
+          if (x.state.playing) _tvWas.add(x);
+          x.pause();
+        } catch (_) {}
       }
     } else if (s == AppLifecycleState.resumed) {
       for (final x in _tvWas) {
-        if (_tvPl.contains(x)) x.play();
+        try {
+          if (_tvPl.contains(x)) x.play();
+        } catch (_) {}
       }
       _tvWas.clear();
     }

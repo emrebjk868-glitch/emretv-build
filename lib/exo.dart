@@ -227,6 +227,11 @@ class ExoPlayer {
     await _call('seek', {'ms': d.inMilliseconds});
   }
 
+  Future<void> stop() {
+    state.playing = false;
+    _add(stream._playing, false);
+    return _call('stop');
+  }
   Future<void> setRate(double r) => _call('rate', {'r': r});
 
   Future<void> setDisplayMode({

@@ -188,10 +188,16 @@ class _TvLiveState extends State<TvLive> {
   // Baska sekmeye gecilince kanal durur, donunce devam eder
   void _act() {
     if (TvLive.active.value) {
-      _pl?.play();
+      final p = _pl;
+      if (p is ExoPlayer) {
+        p.play();
+      } else if (p != null && playing != null) {
+        p.open(Media(widget.d.x.url(playing!)));
+      }
     } else {
       pt?.cancel();
-      _pl?.pause();
+      final p = _pl;
+      if (p != null) p.stop();
     }
   }
 
@@ -217,7 +223,7 @@ class _TvLiveState extends State<TvLive> {
         await tvTuneLive(p);
       }
     }
-    if (!mounted) return;
+    if (!mounted || !TvLive.active.value) return;
     p.open(Media(widget.d.x.url(it)));
   }
 
