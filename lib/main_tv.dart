@@ -1122,7 +1122,7 @@ class _TvHeroState extends State<TvHero> {
         canRequestFocus: false,
         onFocusChange: (f) => _focused = f,
         child: SizedBox(
-          height: _s(context, 640),
+          height: _s(context, 720),
           child: Stack(fit: StackFit.expand, children: [
             Stack(fit: StackFit.expand, children: [
                 AnimatedSwitcher(
@@ -1168,7 +1168,7 @@ class _TvHeroState extends State<TvHero> {
                         TvTheme.p.bg.withAlpha(0xAA),
                         TvTheme.p.bg,
                       ],
-                      stops: const [0.45, 0.80, 1.0],
+                      stops: const [0.68, 0.90, 1.0],
                     ),
                   ),
                 ),
@@ -1821,6 +1821,10 @@ class _TvHomeState extends State<TvHome> {
   final FocusNode _notifBellFocus = FocusNode(debugLabel: 'notif-bell');
   void _focusTab(int i) {
     _tabT?.cancel();
+    if (tab == i || tab == 2) return;
+    _tabT = Timer(const Duration(milliseconds: 450), () {
+      if (mounted && tab != i && tab != 2) setState(() => tab = i);
+    });
   }
   late final TvData d = TvData(widget.x);
 
