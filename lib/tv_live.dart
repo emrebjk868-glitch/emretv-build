@@ -683,13 +683,16 @@ class _TvLiveState extends State<TvLive> {
     final it = sel;
     return Container(
         margin: EdgeInsets.only(bottom: _s(c, 24)),
-        padding: EdgeInsets.all(_s(c, 16)),
+        padding: EdgeInsets.all(_s(c, 12)),
         decoration: BoxDecoration(
             color: const Color(0x14FFFFFF),
             borderRadius: BorderRadius.circular(16)),
         child: it == null
             ? _msg('Bir kanal seç')
-            : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 Focus(
                     canRequestFocus: false,
                     skipTraversal: true,

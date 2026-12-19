@@ -430,7 +430,7 @@ class _TvTileState extends State<TvTile> {
             child: AnimatedScale(
                 scale: f ? widget.scale : 1,
                 duration: const Duration(milliseconds: 130),
-                child: Container(decoration: widget.bare ? null : BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: f ? _glow : Colors.transparent, width: f ? 2 : 0), boxShadow: f ? [BoxShadow(color: _glow.withAlpha(0x38), blurRadius: 10)] : null), child: widget.builder(context, f))))),
+                child: Container(decoration: widget.bare ? null : BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: f ? _glow : Colors.transparent, width: f ? 2 : 0), ), child: widget.builder(context, f))))),
       );
 }
 
@@ -830,14 +830,7 @@ class _TvFeaturedRowState extends State<TvFeaturedRow> {
                               border: Border.all(
                                   color: f ? _glow : Colors.white12,
                                   width: f ? 2.4 : 1),
-                              boxShadow: f
-                                  ? [
-                                      BoxShadow(
-                                          color: _glow.withAlpha(0x55),
-                                          blurRadius: 14,
-                                          spreadRadius: 1)
-                                    ]
-                                  : null,
+
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(10),
@@ -907,13 +900,7 @@ class _TvFeaturedRowState extends State<TvFeaturedRow> {
                                       decoration: BoxDecoration(
                                           color: TvTheme.p.btn,
                                           borderRadius:
-                                              BorderRadius.circular(20),
-                                          boxShadow: [
-                                            BoxShadow(
-                                                color: Colors.black
-                                                    .withAlpha(0x88),
-                                                blurRadius: 8)
-                                          ]),
+                                              BorderRadius.circular(20)),
                                       child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -1065,7 +1052,7 @@ class _TvHeroState extends State<TvHero> {
                   decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(26),
                       gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.ring.withAlpha(f ? 0xE6 : 0x6E), f ? p.btnRing : p.mark]),
-                      boxShadow: [BoxShadow(color: glow, blurRadius: f ? 26 : 18, offset: const Offset(0, 6))]),
+),
                   child: DecoratedBox(
                       decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(f ? 24.0 : 24.5),
@@ -1078,8 +1065,7 @@ class _TvHeroState extends State<TvHero> {
                 decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(26),
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA.withAlpha(f ? 0xF0 : 0xCC), Color.lerp(p.hudB, p.accentDeep, f ? 0.48 : 0.22)!.withAlpha(f ? 0xEC : 0xBE)]),
-                    border: Border.all(color: f ? p.ring : Colors.white.withAlpha(0x5A), width: f ? 2.0 : 1.2),
-                    boxShadow: f ? [BoxShadow(color: glow, blurRadius: 18, offset: const Offset(0, 4))] : [const BoxShadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 4))]),
+                    border: Border.all(color: f ? p.ring : Colors.white.withAlpha(0x5A), width: f ? 2.0 : 1.2)),
                 child: inner);
           });
 
@@ -1138,17 +1124,9 @@ class _TvHeroState extends State<TvHero> {
         child: SizedBox(
           height: _s(context, 640),
           child: Stack(fit: StackFit.expand, children: [
-            ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (r) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
-                stops: [0.0, 0.34, 1.0],
-              ).createShader(r),
-              child: Stack(fit: StackFit.expand, children: [
+            Stack(fit: StackFit.expand, children: [
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 550),
+                  duration: const Duration(milliseconds: 220),
                   child: KeyedSubtree(
                     key: ValueKey(item.key),
                     child: _background(item, h),
@@ -1180,9 +1158,22 @@ class _TvHeroState extends State<TvHero> {
                     ),
                   ),
                 ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0x00000000),
+                        TvTheme.p.bg.withAlpha(0xAA),
+                        TvTheme.p.bg,
+                      ],
+                      stops: const [0.45, 0.80, 1.0],
+                    ),
+                  ),
+                ),
               ]),
-            ),
-            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.40, 1.0]).createShader(r), child: PosterAmbientGlow(cacheKey: item.key, isFallbackImage: h.backdrop.isEmpty, imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: Colors.transparent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
+            const SizedBox.shrink(),
             Positioned(
               left: _s(context, 44),
               top: _s(context, 86),
@@ -1357,14 +1348,28 @@ class _TvHomePageState extends State<TvHomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (top.isNotEmpty || newMovies.isNotEmpty)
-  TvHero(
-                      (newMovies.isNotEmpty ? newMovies : top)
-                          .where((m) => m.icon.isNotEmpty)
-                          .take(5)
-                          .toList(),
-                      d.x,
-                      onReload: _reload),
-                if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
+                  Stack(
+                    children: [
+                      TvHero(
+                          (newMovies.isNotEmpty ? newMovies : top)
+                              .where((m) => m.icon.isNotEmpty)
+                              .take(5)
+                              .toList(),
+                          d.x,
+                          onReload: _reload),
+                      if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(top: _s(context, 385)),
+                          child: TvWideRow(
+                              'İzlemeye devam et',
+                              Store.recent()
+                                  .where((i) => i.kind != Kind.live)
+                                  .toList(),
+                              d.x),
+                        ),
+                    ],
+                  )
+                else if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
                   TvWideRow(
                       'İzlemeye devam et',
                       Store.recent()
@@ -1816,10 +1821,6 @@ class _TvHomeState extends State<TvHome> {
   final FocusNode _notifBellFocus = FocusNode(debugLabel: 'notif-bell');
   void _focusTab(int i) {
     _tabT?.cancel();
-    if (tab == i) return;
-    _tabT = Timer(const Duration(milliseconds: 450), () {
-      if (mounted && tab != i) setState(() => tab = i);
-    });
   }
   late final TvData d = TvData(widget.x);
 
@@ -2126,14 +2127,7 @@ class _TvHomeState extends State<TvHome> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                   color: Colors.white.withAlpha(tab == 0 ? 0x2B : 0x1F),
-                  width: 1),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x44000000),
-                  blurRadius: 16,
-                  offset: Offset(0, 6),
-                ),
-              ]),
+                  width: 1)),
           child: Row(children: [
             _brand(context),
             SizedBox(width: _s(context, 26)),
@@ -2176,11 +2170,7 @@ class _TvHomeState extends State<TvHome> {
                     : (cnt > 0 ? p.mark.withAlpha(0x70) : Colors.white12),
                 width: f ? 1.5 : 1,
               ),
-              boxShadow: f
-                  ? <BoxShadow>[
-                      BoxShadow(color: glow, blurRadius: 12),
-                    ]
-                  : null,
+
             ),
             child: Stack(
               clipBehavior: Clip.none,

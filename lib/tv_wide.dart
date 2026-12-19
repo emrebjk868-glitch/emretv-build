@@ -407,15 +407,7 @@ class _TvWideRowState extends State<TvWideRow> {
                           color: f ? th.btnRing : th.mark.withAlpha(0x70),
                           width: f ? 1.7 : 1.1,
                         ),
-                        boxShadow: f
-                            ? [
-                                BoxShadow(
-                                  color: th.accent.withAlpha(0x88),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ]
-                            : null,
+
                       ),
                       child: Text(
                         'Tümünü sil',
@@ -643,17 +635,7 @@ class _TvWideCardState extends State<_TvWideCard>
                             color: Color.lerp(restingBorder, targetBorder, t)!,
                             width: _tvWideLerp(1.0, 2.4, t),
                           ),
-                          boxShadow: t > 0.02
-                              ? [
-                                  BoxShadow(
-                                    color: glowCol.withAlpha(
-                                        ((_delF ? 0x62 : 0xBA) * t).round()),
-                                    blurRadius: _tvWideLerp(6, 22, t),
-                                    spreadRadius: _tvWideLerp(0, 0.4, t),
-                                    offset: Offset(0, _tvWideLerp(1, 5, t)),
-                                  ),
-                                ]
-                              : null,
+
                         ),
                         child: RepaintBoundary(
                           child: ClipRRect(
@@ -812,16 +794,7 @@ class _TvWideCardState extends State<_TvWideCard>
                                                           p.ring, 0.35)!),
                                               width: 1.4,
                                             ),
-                                            boxShadow: _delF
-                                                ? null
-                                                : [
-                                                    BoxShadow(
-                                                      color: glowCol.withAlpha(
-                                                          (0xAA * playT)
-                                                              .round()),
-                                                      blurRadius: 12,
-                                                    ),
-                                                  ],
+
                                           ),
                                           child: Icon(
                                             Icons.play_arrow_rounded,
@@ -933,14 +906,7 @@ class _TvWideCardState extends State<_TvWideCard>
                                           width: 1.4,
                                         )
                                       : null,
-                                  boxShadow: df
-                                      ? [
-                                          BoxShadow(
-                                            color: glowCol.withAlpha(0x99),
-                                            blurRadius: 10,
-                                          ),
-                                        ]
-                                      : null,
+
                                 ),
                                 child: Icon(
                                   Icons.close_rounded,

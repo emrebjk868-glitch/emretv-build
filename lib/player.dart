@@ -1931,50 +1931,10 @@ const _tvPicVals = [
 
 int tvPicGet() => (Store.prefs.getInt('tv_pic') ?? 2).clamp(0, 3).toInt();
 
-Future<void> tvApplyPic(dynamic pl, [int? pic, bool live = false]) async {
-  if (!UiX.tv) return;
-  try {
-    final dynamic p = pl.platform;
-    if (p == null) return;
-    final v = List<String>.of(_tvPicVals[pic ?? tvPicGet()]);
-    if (live) v[4] = 'bilinear';
-    const keys = ['saturation', 'contrast', 'brightness', 'gamma', 'scale'];
-    for (var i = 0; i < keys.length; i++) {
-      try {
-        await p.setProperty(keys[i], v[i]);
-      } catch (_) {}
-    }
-    try {
-      await p.setProperty('glsl-shaders',
-          (pic ?? tvPicGet()) == 3 ? await _tvShaderPath() : '');
-    } catch (_) {}
-  } catch (_) {}
-}
+Future<void> tvApplyPic(dynamic pl, [int? pic, bool live = false]) async {}
 
 // Canli TV onizleme/tam ekran oynaticisi icin TV ayari
-Future<void> tvTuneLive(dynamic pl) async {
-  try {
-    final dynamic p = pl.platform;
-    if (p != null) {
-      for (final kv in const [
-        ['hwdec', 'mediacodec,mediacodec-copy'],
-        ['profile', 'fast'],
-        ['deband', 'no'],
-        ['video-sync', 'audio'],
-        ['interpolation', 'no'],
-        ['cache', 'yes'],
-        ['demuxer-max-bytes', '48MiB'],
-        ['demuxer-readahead-secs', '10'],
-        ['network-timeout', '20'],
-      ]) {
-        try {
-          await p.setProperty(kv[0], kv[1]);
-        } catch (_) {}
-      }
-    }
-  } catch (_) {}
-  await tvApplyPic(pl, null, true);
-}
+Future<void> tvTuneLive(dynamic pl) async {}
 
 final Set<dynamic> _tvPl = {};
 final Set<dynamic> _tvWas = {};
