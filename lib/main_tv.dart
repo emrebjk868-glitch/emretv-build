@@ -1136,7 +1136,7 @@ class _TvHeroState extends State<TvHero> {
         canRequestFocus: false,
         onFocusChange: (f) => _focused = f,
         child: SizedBox(
-          height: _s(context, 520),
+          height: _s(context, 640),
           child: Stack(fit: StackFit.expand, children: [
             ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -2039,6 +2039,7 @@ class _TvHomeState extends State<TvHome> {
             scale: 1.04,
             onTap: () {
               _tabT?.cancel();
+              TvLive.active.value = (i == 2);
               setState(() => tab = i);
               if (i == 2) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2061,12 +2062,15 @@ class _TvHomeState extends State<TvHome> {
                   padding: EdgeInsets.symmetric(
                       horizontal: _s(c, 13), vertical: _s(c, 6)),
                   decoration: BoxDecoration(
-                      gradient: f
-                          ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA, Color.lerp(p.hudB, p.accentDeep, 0.58)!.withAlpha(0xEC)])
-                          : (on ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [p.hudA.withAlpha(0xC8), Color.lerp(p.hudB, p.accentDeep, 0.36)!.withAlpha(0xCC)]) : null),
+                      color: f
+                          ? p.accent.withAlpha(0x52)
+                          : (on ? p.accent.withAlpha(0x34) : null),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: f ? p.ring.withAlpha(0xCC) : (on ? p.mark.withAlpha(0x99) : Colors.transparent), width: f ? 1.6 : 1.1),
-                      boxShadow: f ? [BoxShadow(color: glow, blurRadius: 16, offset: const Offset(0, 4))] : null),
+                      border: Border.all(
+                          color: f
+                              ? p.ring.withAlpha(0xD9)
+                              : (on ? p.mark.withAlpha(0x88) : Colors.transparent),
+                          width: f ? 1.6 : 1.0)),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       if (label == null || i == 5)
