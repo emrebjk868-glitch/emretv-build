@@ -128,7 +128,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
   }
 
   Future<void> _resolveArt() async {
-    final key = widget.item.key;
+    final key = '${widget.item.key}|${widget.series || widget.episode ? 'tv' : 'm'}|${Extras.year(widget.item)}';
     var back = _nxBackCache[key] ?? '';
     var logo = _nxLogoCache[key] ?? '';
     final needBack = back.isEmpty;
@@ -205,7 +205,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
       }
       if (futs.isNotEmpty) {
         try {
-          await Future.wait(futs).timeout(const Duration(seconds: 4));
+          await Future.wait(futs).timeout(const Duration(milliseconds: 1200));
         } catch (_) {}
       }
     }

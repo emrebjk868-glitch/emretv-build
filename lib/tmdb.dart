@@ -181,6 +181,13 @@ class Tmdb {
       final j = await _get(ep, {'query': q});
       hit = _pickBestTmdb((j['results'] as List?) ?? const [], q, yr, tv);
     }
+    if (hit == null) {
+      final jm = await _get('search/multi', {'query': q, 'include_adult': 'false'});
+      final ml = ((jm['results'] as List?) ?? const [])
+          .where((e) => e is Map && (tv ? e['media_type'] == 'tv' : e['media_type'] == 'movie'))
+          .toList();
+      hit = _pickBestTmdb(ml, q, yr, tv);
+    }
     if (hit == null) return const TmdbArt();
     final b = hit['backdrop_path'];
     final p = hit['poster_path'];
