@@ -1144,6 +1144,7 @@ class _TvFullState extends State<_TvFull> {
                                         child: (it != null &&
                                                 it.icon.isNotEmpty)
                                             ? Image.network(it.icon,
+                                                cacheWidth: 160,
                                                 fit: BoxFit.contain,
                                                 errorBuilder: (_, __, ___) =>
                                                     Icon(Icons.live_tv_rounded,
@@ -1299,6 +1300,7 @@ class _TvFullState extends State<_TvFull> {
                                                           size: _s(
                                                               context, 20))
                                                       : Image.network(ch.icon,
+                                                          cacheWidth: 96,
                                                           fit: BoxFit.contain,
                                                           errorBuilder: (_,
                                                                   __,

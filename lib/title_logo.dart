@@ -113,7 +113,7 @@ class _TitleLogoLoadingState extends State<TitleLogoLoading>
 
   Widget _logoWidget(double lw) {
     final img = Image.network(_logo!,
-        width: lw, fit: BoxFit.contain, gaplessPlayback: true);
+        width: lw, cacheWidth: 520, fit: BoxFit.contain, gaplessPlayback: true);
     return SizedBox(
         width: lw,
         child: Stack(children: [

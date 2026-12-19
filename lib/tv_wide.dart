@@ -444,7 +444,7 @@ class _TvWideRowState extends State<TvWideRow> {
               height: ch + _s(context, 88),
               child: ListView.builder(
                 controller: _listCtrl,
-                cacheExtent: _s(context, 900),
+                cacheExtent: _s(context, 550),
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.symmetric(
                   horizontal: pad,

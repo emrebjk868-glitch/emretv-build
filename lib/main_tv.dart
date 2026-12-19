@@ -1330,7 +1330,7 @@ class _TvHomePageState extends State<TvHomePage> {
     final d = widget.d;
     return ListView(
       key: ValueKey(_rev),
-      cacheExtent: 1200,
+      cacheExtent: 600,
       padding: const EdgeInsets.only(bottom: 40),
       children: [
         FutureBuilder<List<List<Item>>>(
