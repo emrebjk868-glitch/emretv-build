@@ -288,7 +288,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
     double s(double v) => v * w / 1280.0;
 
     final heroH = widget.series ? h * 0.78 : h;
-    final bgUrl = _backUrl.isNotEmpty ? _backUrl : i.icon;
+    final bgUrl = _backUrl;
     final isBackdrop = _backUrl.isNotEmpty;
 
     return Scaffold(
@@ -314,19 +314,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                       cacheWidth: isBackdrop ? 1280 : 720,
                       filterQuality: FilterQuality.medium,
                       gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) {
-                        if (isBackdrop && i.icon.isNotEmpty) {
-                          return Image.network(
-                            i.icon,
-                            fit: BoxFit.cover,
-                            alignment: const Alignment(0.65, -0.20),
-                            cacheWidth: 720,
-                            errorBuilder: (_, __, ___) =>
-                                DecoratedBox(decoration: TvTheme.bgDeco),
-                          );
-                        }
-                        return DecoratedBox(decoration: TvTheme.bgDeco);
-                      },
+                      errorBuilder: (_, __, ___) => DecoratedBox(decoration: TvTheme.bgDeco),
                     ),
             ),
           ),

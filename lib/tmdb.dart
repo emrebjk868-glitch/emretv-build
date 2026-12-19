@@ -89,7 +89,8 @@ Map? _pickBestTmdb(List results, String q, String? year, bool tv) {
       best = raw;
     }
   }
-  return bestScore >= 40 ? best : null;
+  final minScore = yInt != null ? 55.0 : 30.0;
+  return bestScore >= minScore ? best : null;
 }
 
 class Tmdb {
