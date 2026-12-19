@@ -493,7 +493,15 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  SizedBox(width: s(8)),
+                  SizedBox(width: s(7)),
+                  Image.asset(
+                    'assets/logo.png',
+                    height: s(18),
+                    cacheHeight: 48,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                  SizedBox(width: s(6)),
                   Text(
                     'EmreTV  •  $kindLabel',
                     style: TextStyle(

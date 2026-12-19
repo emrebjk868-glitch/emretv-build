@@ -26,7 +26,7 @@ class TitleLogoLoading extends StatefulWidget {
 class _TitleLogoLoadingState extends State<TitleLogoLoading>
     with SingleTickerProviderStateMixin {
   late final AnimationController _fill = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 3800));
+      vsync: this, duration: const Duration(milliseconds: 1600));
   String? _logo;
   bool _lookupDone = false;
   bool _fading = false;
@@ -45,7 +45,7 @@ class _TitleLogoLoadingState extends State<TitleLogoLoading>
     _chipT = Timer(const Duration(milliseconds: 1400), () {
       if (mounted) setState(() => _chip = true);
     });
-    _tick = Timer.periodic(const Duration(milliseconds: 200), (_) => _check());
+    _tick = Timer.periodic(const Duration(milliseconds: 400), (_) => _check());
   }
 
   @override
@@ -100,8 +100,10 @@ class _TitleLogoLoadingState extends State<TitleLogoLoading>
       } catch (_) {}
       started = s.playing == true && !b && s.position > Duration.zero;
     } catch (_) {}
-    final minMs = _logo != null ? 4500 : 700;
-    if ((started && ms >= minMs && (_lookupDone || ms > 2500) && (_logo == null || _fill.isCompleted)) || ms > 30000) {
+    final minMs = _logo != null ? 1800 : 400;
+    if ((started && ms >= minMs && (_lookupDone || ms > 2500) && (_logo == null || _fill.isCompleted)) || ms > 15000) {
+      _tick?.cancel();
+      _tick = null;
       setState(() => _fading = true);
       _goneT = Timer(const Duration(milliseconds: 500), () {
         if (mounted) setState(() => _gone = true);

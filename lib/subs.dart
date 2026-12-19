@@ -14,8 +14,11 @@ class Subs {
 
   static String dbg = '';
   static String? get gkey {
+    final s = (Store.prefs.getString('groq_key') ?? '').trim();
+    if (s.isNotEmpty) return s;
     const e = String.fromEnvironment('GROQ_KEY');
-    return e.isNotEmpty ? e : Store.prefs.getString('groq_key');
+    final et = e.trim();
+    return et.isNotEmpty ? et : null;
   }
 
   static final Map<String, Future<String?>> _run = {};

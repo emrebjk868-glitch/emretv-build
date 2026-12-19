@@ -43,8 +43,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   UiX.tv = true;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20;
-  PaintingBinding.instance.imageCache.maximumSize = 500;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 24 << 20;
+  PaintingBinding.instance.imageCache.maximumSize = 80;
   Store.prefs = await SharedPreferences.getInstance();
   TvTheme.load(Store.prefs);
   {
@@ -53,8 +53,10 @@ Future<void> main() async {
     if (sk.isNotEmpty && (Store.prefs.getString('subdl_key') ?? '').isEmpty) {
       await Store.prefs.setString('subdl_key', sk);
     }
-    if (gk.isNotEmpty && (Store.prefs.getString('groq_key') ?? '').isEmpty) {
-      await Store.prefs.setString('groq_key', gk);
+    final gkt = gk.trim();
+    if (gkt.isNotEmpty && (Store.prefs.getString('groq_key_env') ?? '') != gkt) {
+      await Store.prefs.setString('groq_key', gkt);
+      await Store.prefs.setString('groq_key_env', gkt);
     }
   }
   HardwareKeyboard.instance.addHandler(_kb);
@@ -982,7 +984,7 @@ class _TvHeroState extends State<TvHero> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (mounted && !_focused && _visible()) _step(1);
     });
   }
@@ -1006,7 +1008,7 @@ class _TvHeroState extends State<TvHero> {
       if (!mounted) return;
       if (meta.backdrop.isNotEmpty) {
         precacheImage(
-            ResizeImage(CachedNetworkImageProvider(meta.backdrop), width: 1920),
+            ResizeImage(CachedNetworkImageProvider(meta.backdrop), width: 1280),
             context,
             onError: (_, __) {});
       }
@@ -1114,7 +1116,7 @@ class _TvHeroState extends State<TvHero> {
         alignment: Alignment.topCenter,
         width: double.infinity,
         height: double.infinity,
-        cacheWidth: 1920,
+        cacheWidth: 1280,
         filterQuality: FilterQuality.medium,
         errorBuilder: (_, __, ___) => poster());
   }
