@@ -563,6 +563,42 @@ class _TvLiveState extends State<TvLive> {
     if (mounted) setState(() {});
   }
 
+  (String, List<String>) _cleanCh(String raw) {
+    var s = raw.trim();
+    s = s.replaceFirst(RegExp(r'^[A-Za-z]{2}\s*[:\-|]\s*'), '');
+    final parts = s.split('|').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final name = (parts.isEmpty ? raw : parts.first).trim();
+    final tags = <String>[];
+    for (var i = 1; i < parts.length; i++) {
+      final t = parts[i].replaceAll(RegExp(r'\+{2,}$'), '').replaceAll(RegExp(r'\+$'), '').trim();
+      if (t.isNotEmpty && tags.length < 2) tags.add(t);
+    }
+    return (name, tags);
+  }
+
+  Widget _chTag(BuildContext c, String t, {double fs = 10.5}) {
+    final u = t.toUpperCase();
+    Color bg = const Color(0x24FFFFFF), bd = const Color(0x3DFFFFFF), fg = Colors.white70;
+    if (u.contains('4K') || u.contains('UHD')) {
+      bg = const Color(0x2EF59E0B); bd = const Color(0x80F59E0B); fg = const Color(0xFFFDE68A);
+    } else if (u.contains('FHD') || u.contains('1080')) {
+      bg = const Color(0x2E38BDF8); bd = const Color(0x8038BDF8); fg = const Color(0xFFBAE6FD);
+    } else if (u.contains('HD') || u.contains('720')) {
+      bg = const Color(0x2E10B981); bd = const Color(0x8010B981); fg = const Color(0xFFA7F3D0);
+    } else if (u.contains('PREM') || u.contains('VIP')) {
+      bg = TvTheme.p.accent.withAlpha(0x33); bd = TvTheme.p.accent.withAlpha(0x80); fg = TvTheme.p.soft;
+    }
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: _s(c, 6), vertical: _s(c, 2)),
+      decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(_s(c, 6)),
+          border: Border.all(color: bd, width: 0.8)),
+      child: Text(t,
+          style: TextStyle(color: fg, fontSize: _s(c, fs), fontWeight: FontWeight.w700)),
+    );
+  }
+
   Widget _chan(Item it, int idx) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
@@ -595,12 +631,23 @@ class _TvLiveState extends State<TvLive> {
                           child: _img(c, it)),
                       const SizedBox(width: 12),
                       Expanded(
-                          child: Text(it.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: _s(c, 16)))),
+                          child: Builder(builder: (c) {
+                        final (nm, tgs) = _cleanCh(it.name);
+                        return Row(children: [
+                          Expanded(
+                              child: Text(nm,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: _s(c, 15.5),
+                                      fontWeight: FontWeight.w600))),
+                          if (tgs.isNotEmpty) ...[
+                            SizedBox(width: _s(c, 6)),
+                            _chTag(c, tgs.first),
+                          ],
+                        ]);
+                      })),
                     ])))),
         const SizedBox(width: 6),
         TvTile(
@@ -668,18 +715,56 @@ class _TvLiveState extends State<TvLive> {
                                             controller: controller,
                                             controls: NoVideoControls)))))),
                 SizedBox(height: _s(c, 14)),
-                Text(it.name,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: _s(c, 20),
-                        fontWeight: FontWeight.w700)),
-                SizedBox(height: _s(c, 8)),
-                Text('OK: tam ekran izle',
-                    style: TextStyle(
-                        color: Colors.white54, fontSize: _s(c, 14))),
+                Builder(builder: (c) {
+                  final (nm, tgs) = _cleanCh(it.name);
+                  String pFps = '';
+                  try {
+                    final f = (player.state as dynamic).fps;
+                    if (f is num && f > 0) pFps = '${f.round()} FPS';
+                  } catch (_) {}
+                  return Column(children: [
+                    Text(nm,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: _s(c, 21),
+                            fontWeight: FontWeight.w800)),
+                    SizedBox(height: _s(c, 10)),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: _s(c, 6),
+                      runSpacing: _s(c, 6),
+                      children: [
+                        _chTag(c, '● CANLI', fs: 11.5),
+                        if ((cat?.name ?? '').isNotEmpty)
+                          _chTag(c, cat!.name, fs: 11.5),
+                        if (pFps.isNotEmpty)
+                          _chTag(c, pFps, fs: 11.5),
+                        for (final tg in tgs)
+                          _chTag(c, tg, fs: 11.5),
+                      ],
+                    ),
+                    SizedBox(height: _s(c, 14)),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                          horizontal: _s(c, 14), vertical: _s(c, 8)),
+                      decoration: BoxDecoration(
+                          color: const Color(0x18FFFFFF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0x26FFFFFF))),
+                      child: Text(
+                        'OK: Tam ekran  •  ★: Favori  •  ◀▶: Kategori',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: _s(c, 12.5),
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ]);
+                }),
               ]));
   }
 
@@ -1211,14 +1296,21 @@ class _TvFullState extends State<_TvFull> {
                                                         'Canlı TV',
                                                     ic: Icons.tv_rounded),
                                                 if (qTier.isNotEmpty)
-                                                  _badge(context, qTier,
-                                                      bg: const Color(
-                                                          0x2E38BDF8),
-                                                      bd: const Color(
-                                                          0x8038BDF8),
-                                                      fg: const Color(
-                                                          0xFFBAE6FD),
-                                                      ic: Icons.hd_rounded),
+                                                  Builder(builder: (_) {
+                                                    String lf = '';
+                                                    try {
+                                                      final f = (widget.o.player.state as dynamic).fps;
+                                                      if (f is num && f > 0) lf = ' • ${f.round()} FPS';
+                                                    } catch (_) {}
+                                                    return _badge(context, '$qTier$lf',
+                                                        bg: const Color(
+                                                            0x2E38BDF8),
+                                                        bd: const Color(
+                                                            0x8038BDF8),
+                                                        fg: const Color(
+                                                            0xFFBAE6FD),
+                                                        ic: Icons.hd_rounded);
+                                                  }),
                                                 if (qRaw.isNotEmpty)
                                                   _badge(context, qRaw),
                                                 _badge(

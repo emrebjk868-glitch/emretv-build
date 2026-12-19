@@ -267,17 +267,20 @@ class ExoHolder(
 
             override fun onTracksChanged(t: Tracks) {
                 sendTracks(t)
-                if (!live) {
-                    for (g in t.groups) {
-                        if (g.type != C.TRACK_TYPE_VIDEO) continue
-                        for (i in 0 until g.length) {
-                            if (g.isTrackSelected(i)) {
-                                val fr = g.getTrackFormat(i).frameRate
-                                if (fr > 0f) ExoPlugin.afr(fr)
+                var videoFps = 0f
+                for (g in t.groups) {
+                    if (g.type != C.TRACK_TYPE_VIDEO) continue
+                    for (i in 0 until g.length) {
+                        if (g.isTrackSelected(i)) {
+                            val fr = g.getTrackFormat(i).frameRate
+                            if (fr > 0f) {
+                                videoFps = fr
+                                if (!live) ExoPlugin.afr(fr)
                             }
                         }
                     }
                 }
+                if (videoFps > 0f) send(mapOf("k" to "fps", "v" to videoFps.toDouble()))
             }
 
             override fun onCues(cueGroup: CueGroup) {

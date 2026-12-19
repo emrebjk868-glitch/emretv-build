@@ -33,6 +33,7 @@ class ExoState {
   bool completed = false;
   int? width;
   int? height;
+  double? fps;
   ExoTracks tracks = const ExoTracks(
       [ExoTrack('auto'), ExoTrack('no')], [ExoTrack('auto'), ExoTrack('no')]);
 }
@@ -45,6 +46,7 @@ class ExoStreams {
   final _completed = StreamController<bool>.broadcast();
   final _width = StreamController<int?>.broadcast();
   final _height = StreamController<int?>.broadcast();
+  final _fps = StreamController<double?>.broadcast();
   final _tracks = StreamController<ExoTracks>.broadcast();
   final _error = StreamController<String>.broadcast();
   Stream<Duration> get position => _position.stream;
@@ -54,10 +56,11 @@ class ExoStreams {
   Stream<bool> get completed => _completed.stream;
   Stream<int?> get width => _width.stream;
   Stream<int?> get height => _height.stream;
+  Stream<double?> get fps => _fps.stream;
   Stream<ExoTracks> get tracks => _tracks.stream;
   Stream<String> get error => _error.stream;
   void close() {
-    for (final c in [_position, _duration, _playing, _buffering, _completed, _width, _height, _tracks, _error]) {
+    for (final c in [_position, _duration, _playing, _buffering, _completed, _width, _height, _fps, _tracks, _error]) {
       c.close();
     }
   }
@@ -179,6 +182,13 @@ class ExoPlayer {
           videoSize.value = Size(w.toDouble(), h.toDouble());
           _add(stream._width, w);
           _add(stream._height, h);
+        }
+        break;
+      case 'fps':
+        final f = (m['v'] as num?)?.toDouble();
+        if (f != null && f > 0) {
+          state.fps = f;
+          _add(stream._fps, f);
         }
         break;
       case 'tracks':

@@ -1581,6 +1581,17 @@ class _TvBar extends StatelessWidget {
     return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
   }
 
+  String _fpsTag() {
+    try {
+      final f = (player.state as dynamic).fps;
+      if (f is num && f > 0) {
+        final r = f.round();
+        return '${r} FPS';
+      }
+    } catch (_) {}
+    return '';
+  }
+
   String _resTag() {
     final h = player.state.height;
     final hi = h is num ? h.toInt() : 0;
@@ -1624,6 +1635,7 @@ class _TvBar extends StatelessWidget {
         ? '$st • ${item.name}'
         : item.name;
     final res = _resTag();
+    final fps = _fpsTag();
     return IgnorePointer(
         child: Stack(children: [
       Positioned(
@@ -1758,11 +1770,17 @@ class _TvBar extends StatelessWidget {
                                         bd: const Color(0x80F59E0B),
                                         fg: const Color(0xFFFDE68A)),
                                   if (res.isNotEmpty)
-                                    _pill(w, res,
+                                    _pill(w, fps.isNotEmpty ? '$res • $fps' : res,
                                         bg: const Color(0x2E38BDF8),
                                         bd: const Color(0x8038BDF8),
                                         fg: const Color(0xFFBAE6FD),
                                         ic: Icons.hd_rounded),
+                                  if (res.isEmpty && fps.isNotEmpty)
+                                    _pill(w, fps,
+                                        bg: const Color(0x2E38BDF8),
+                                        bd: const Color(0x8038BDF8),
+                                        fg: const Color(0xFFBAE6FD),
+                                        ic: Icons.speed_rounded),
                                   if (speed != 1.0)
                                     _pill(w, '${speed}x',
                                         ic: Icons.speed_rounded),

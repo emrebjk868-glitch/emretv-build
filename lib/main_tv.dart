@@ -1136,7 +1136,7 @@ class _TvHeroState extends State<TvHero> {
         canRequestFocus: false,
         onFocusChange: (f) => _focused = f,
         child: SizedBox(
-          height: _s(context, 430),
+          height: _s(context, 520),
           child: Stack(fit: StackFit.expand, children: [
             ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -1144,7 +1144,7 @@ class _TvHeroState extends State<TvHero> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
-                stops: [0.0, 0.58, 1.0],
+                stops: [0.0, 0.34, 1.0],
               ).createShader(r),
               child: Stack(fit: StackFit.expand, children: [
                 AnimatedSwitcher(
@@ -1182,7 +1182,7 @@ class _TvHeroState extends State<TvHero> {
                 ),
               ]),
             ),
-            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.65, 1.0]).createShader(r), child: PosterAmbientGlow(cacheKey: item.key, isFallbackImage: h.backdrop.isEmpty, imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: Colors.transparent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
+            ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Color(0x00FFFFFF)], stops: [0.0, 0.40, 1.0]).createShader(r), child: PosterAmbientGlow(cacheKey: item.key, isFallbackImage: h.backdrop.isEmpty, imageUrl: h.backdrop.isNotEmpty ? h.backdrop : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')), fallbackColor: Colors.transparent, opacity: 0.56, center: const Alignment(-0.48, 0.12), radius: 1.08)),
             Positioned(
               left: _s(context, 44),
               top: _s(context, 86),
