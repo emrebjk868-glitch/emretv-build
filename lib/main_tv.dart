@@ -1158,6 +1158,17 @@ class _TvHeroState extends State<TvHero> {
                     ),
                   ),
                 ),
+                PosterAmbientGlow(
+                  cacheKey: item.key,
+                  isFallbackImage: h.backdrop.isEmpty,
+                  imageUrl: h.backdrop.isNotEmpty
+                      ? h.backdrop
+                      : (item.icon.isEmpty ? null : hiRes(item.icon, 'w780')),
+                  fallbackColor: Colors.transparent,
+                  opacity: 0.56,
+                  center: const Alignment(-0.48, 0.12),
+                  radius: 1.08,
+                ),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -1173,7 +1184,6 @@ class _TvHeroState extends State<TvHero> {
                   ),
                 ),
               ]),
-            const SizedBox.shrink(),
             Positioned(
               left: _s(context, 44),
               top: _s(context, 86),
@@ -1821,9 +1831,10 @@ class _TvHomeState extends State<TvHome> {
   final FocusNode _notifBellFocus = FocusNode(debugLabel: 'notif-bell');
   void _focusTab(int i) {
     _tabT?.cancel();
-    if (tab == i || tab == 2) return;
-    _tabT = Timer(const Duration(milliseconds: 450), () {
-      if (mounted && tab != i && tab != 2) setState(() => tab = i);
+    if (tab == i) return;
+    final ms = tab == 2 ? 1200 : 450;
+    _tabT = Timer(Duration(milliseconds: ms), () {
+      if (mounted && tab != i) setState(() => tab = i);
     });
   }
   late final TvData d = TvData(widget.x);
@@ -1978,6 +1989,7 @@ class _TvHomeState extends State<TvHome> {
 
   Widget _pages() {
     TvLive.active.value = tab == 2;
+    if (tab != 2) _kept.remove(2);
     if (!_keep.contains(tab)) return _page();
     _kept[tab] ??= _pageAt(tab);
     return Stack(children: [

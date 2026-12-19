@@ -44,6 +44,7 @@ import io.flutter.plugin.platform.PlatformViewFactory
 //   (SurfaceView yeniden boyutlandirilmadigi icin tunneled oynatmada siyah kare olusmaz)
 class ExoAspectFrame(ctx: Context) : FrameLayout(ctx) {
     val sv = SurfaceView(ctx)
+    private val cover = View(ctx)
     private var videoW = 0
     private var videoH = 0
     private var mode = "fit" // fit | cover | fill
@@ -60,6 +61,15 @@ class ExoAspectFrame(ctx: Context) : FrameLayout(ctx) {
             sv,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
         )
+        cover.setBackgroundColor(Color.BLACK)
+        addView(
+            cover,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+    }
+
+    fun setHasFrame(has: Boolean) {
+        cover.visibility = if (has) View.GONE else View.VISIBLE
     }
 
     fun setVideoSize(w: Int, h: Int) {
@@ -250,6 +260,11 @@ class ExoHolder(
                 if (state == Player.STATE_ENDED) send(mapOf("k" to "end"))
             }
 
+            override fun onRenderedFirstFrame() {
+                hasFirstFrame = true
+                for (pv in views) pv.setHasFrame(true)
+            }
+
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 send(mapOf("k" to "play", "v" to playWhenReady))
             }
@@ -354,8 +369,12 @@ class ExoHolder(
         send(mapOf("k" to "tracks", "audio" to a, "sub" to s))
     }
 
+    private var hasFirstFrame = false
+
     fun attach(pv: ExoPlatformView) {
         views.add(pv)
+        hasFirstFrame = false
+        pv.setHasFrame(false)
         if (videoW > 0 && videoH > 0) pv.updateVideoSize(videoW, videoH)
         if (!pv.preview) pv.updateDisplay(mode, zoom, forcedAr)
         p.setVideoSurfaceView(pv.surface)
@@ -363,6 +382,7 @@ class ExoHolder(
 
     fun detach(pv: ExoPlatformView) {
         val wasTop = views.isNotEmpty() && views[views.size - 1] === pv
+        pv.setHasFrame(false)
         views.remove(pv)
         if (wasTop) {
             if (views.isNotEmpty()) p.setVideoSurfaceView(views[views.size - 1].surface)
@@ -385,6 +405,8 @@ class ExoHolder(
     }
     fun open(url: String, startMs: Long, play: Boolean) {
         if (released) return
+        hasFirstFrame = false
+        for (pv in views) pv.setHasFrame(false)
         cancelRetry()
         lastUrl = url
         retries = 0
@@ -463,6 +485,8 @@ class ExoHolder(
         try { p.playWhenReady = false } catch (e: Exception) {}
         try { p.stop() } catch (e: Exception) {}
         try { p.clearVideoSurface() } catch (e: Exception) {}
+        hasFirstFrame = false
+        for (pv in views) pv.setHasFrame(false)
         views.clear()
         try { p.release() } catch (e: Exception) {}
     }
@@ -618,6 +642,7 @@ class ExoPlatformView(ctx: Context, private val pid: Int, val preview: Boolean) 
 
     fun updateVideoSize(w: Int, h: Int) = frame.setVideoSize(w, h)
     fun updateDisplay(m: String, z: Float, a: Float) = frame.setDisplay(m, z, a)
+    fun setHasFrame(has: Boolean) = frame.setHasFrame(has)
 
     override fun getView(): View = frame
 

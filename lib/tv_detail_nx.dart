@@ -105,8 +105,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
       _logoChecked = true;
     }
 
-    _resolveBackdrop();
-    if (!_logoChecked) _resolveLogo();
+    _resolveArt();
 
     if (widget.series) {
       widget.seasons.then((m) {
@@ -128,62 +127,97 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
     super.dispose();
   }
 
-  Future<void> _resolveBackdrop() async {
+  Future<void> _resolveArt() async {
     final key = widget.item.key;
-    var url = _nxBackCache[key] ?? '';
-    if (url.isEmpty) {
+    var back = _nxBackCache[key] ?? '';
+    var logo = _nxLogoCache[key] ?? '';
+    final needBack = back.isEmpty;
+    final needLogo = !_logoChecked;
+    if (!needBack && !needLogo) return;
+
+    final isTv = widget.series || widget.episode;
+    final rawTitle = widget.item.title;
+    final itemYr = Extras.year(widget.item);
+    final titleYr = RegExp(r'\(((?:19|20)\d{2})\)').firstMatch(rawTitle)?.group(1);
+    var yr = itemYr > 0 ? '$itemYr' : (titleYr ?? '');
+
+    Map<String, String> infoMap = const {};
+    if (needBack || yr.isEmpty) {
       try {
-        final m = await widget.info;
-        final raw = RegExp(r'https?://[^,\]\s"]+')
-            .firstMatch(m['backdrop_path'] ?? '')
-            ?.group(0) ?? '';
-        if (raw.isNotEmpty) {
-          url = _nxUpgradeTmdb(raw, 'w1280');
-        }
+        infoMap = await widget.info.timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
-    if (url.isEmpty && !widget.series && !widget.episode) {
+    if (yr.isEmpty) {
+      yr = _first4('${infoMap['releasedate'] ?? infoMap['releaseDate'] ?? ''}');
+    }
+    if (needBack) {
+      final raw = RegExp(r'https?://[^,\]\s"]+')
+              .firstMatch(infoMap['backdrop_path'] ?? '')
+              ?.group(0) ??
+          '';
+      if (raw.isNotEmpty) back = _nxUpgradeTmdb(raw, 'w1280');
+    }
+
+    final askTmdbBack = back.isEmpty && !isTv;
+    if (askTmdbBack || needLogo) {
       try {
         final tk = await _nxTmdbKey();
-        if (tk != null && tk.isNotEmpty) {
-          final b = await Tmdb(tk)
-              .backdropByTitle(widget.item.title)
-              .timeout(const Duration(seconds: 6));
-          if (b.isNotEmpty) url = _nxUpgradeTmdb(b, 'w1280');
+        final q = _nxCleanQuery(rawTitle);
+        if (tk != null && tk.isNotEmpty && q.length > 1) {
+          final art = await Tmdb(tk)
+              .artByTitle(q, isTv, year: yr.isEmpty ? null : yr)
+              .timeout(const Duration(seconds: 5));
+          if (askTmdbBack && art.backdrop.isNotEmpty) {
+            back = _nxUpgradeTmdb(art.backdrop, 'w1280');
+          }
+          if (needLogo) {
+            logo = art.logo.trim();
+            _nxLogoCache[key] = logo;
+            _nxCapCache(_nxLogoCache, 120);
+          }
+        } else if (needLogo) {
+          _nxLogoCache[key] = '';
+          _nxCapCache(_nxLogoCache, 120);
         }
       } catch (_) {}
     }
-    if (url.isNotEmpty) {
-      _nxBackCache[key] = url;
+
+    if (back.isNotEmpty) {
+      _nxBackCache[key] = back;
       _nxCapCache(_nxBackCache, 120);
-      if (mounted && _backUrl != url) {
-        setState(() => _backUrl = url);
+    }
+
+    if (mounted) {
+      final futs = <Future<void>>[];
+      if (back.isNotEmpty && back != _backUrl) {
+        futs.add(precacheImage(
+          ResizeImage(NetworkImage(back), width: 1280),
+          context,
+          onError: (_, __) {},
+        ));
+      }
+      if (logo.isNotEmpty && logo != _logoUrl) {
+        futs.add(precacheImage(
+          ResizeImage(NetworkImage(logo), width: 520),
+          context,
+          onError: (_, __) {},
+        ));
+      }
+      if (futs.isNotEmpty) {
+        try {
+          await Future.wait(futs).timeout(const Duration(seconds: 4));
+        } catch (_) {}
       }
     }
-  }
 
-  Future<void> _resolveLogo() async {
-    final key = widget.item.key;
-    try {
-      final tk = await _nxTmdbKey();
-      final q = _nxCleanQuery(widget.item.title);
-      if (tk != null && tk.isNotEmpty && q.length > 1) {
-        final u = await Tmdb(tk)
-            .logoByTitle(q, widget.series || widget.episode)
-            .timeout(const Duration(seconds: 6));
-        final found = (u ?? '').trim();
-        _nxLogoCache[key] = found;
-        _nxCapCache(_nxLogoCache, 120);
-        if (mounted) {
-          setState(() {
-            _logoUrl = found;
-            _logoChecked = true;
-          });
-        }
-        return;
+    if (!mounted) return;
+    setState(() {
+      if (back.isNotEmpty) _backUrl = back;
+      if (needLogo) {
+        _logoUrl = logo;
+        _logoChecked = true;
       }
-    } catch (_) {}
-    if (mounted) setState(() => _logoChecked = true);
+    });
   }
 
   List<String> _sortedKeys(Map<String, List<Item>> m) {
@@ -640,13 +674,6 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(4),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (p.id == 'antrasit' ? p.mark : p.accent)
-                                    .withAlpha(0x66),
-                                blurRadius: 8,
-                              ),
-                            ],
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(4),
@@ -996,16 +1023,6 @@ class _NxCircleBtnState extends State<_NxCircleBtn> {
                 color: _f ? rimCol : p.mark.withAlpha(0x55),
                 width: _f ? 2.0 : 1.2,
               ),
-              boxShadow: _f
-                  ? [
-                      BoxShadow(
-                        color: glowCol.withAlpha(isAnt ? 0x7A : 0xB8),
-                        blurRadius: 18,
-                      ),
-                    ]
-                  : const [
-                      BoxShadow(color: Color(0x55000000), blurRadius: 8),
-                    ],
             ),
             child: Icon(
               widget.icon,
@@ -1120,22 +1137,6 @@ class _NxBtnState extends State<_NxBtn> {
             end: Alignment.bottomCenter,
             colors: [rimTop, rimBot],
           ),
-          boxShadow: disabled
-              ? null
-              : [
-                  BoxShadow(
-                    color: glowCol.withAlpha(
-                      _f ? (isAnt ? 0x7A : 0xCC) : (isAnt ? 0x3D : 0x80),
-                    ),
-                    blurRadius: _f ? 26 : 18,
-                    offset: Offset(0, _f ? 6 : 5),
-                  ),
-                  if (_f && !isAnt)
-                    BoxShadow(
-                      color: p.mark.withAlpha(0x55),
-                      blurRadius: 10,
-                    ),
-                ],
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -1176,23 +1177,6 @@ class _NxBtnState extends State<_NxBtn> {
                   ],
           ),
           border: Border.all(color: borderCol, width: _f ? 2.0 : 1.25),
-          boxShadow: disabled
-              ? null
-              : (_f
-                  ? [
-                      BoxShadow(
-                        color: glowCol.withAlpha(isAnt ? 0x70 : 0xB4),
-                        blurRadius: 20,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : const [
-                      BoxShadow(
-                        color: Color(0x55000000),
-                        blurRadius: 10,
-                        offset: Offset(0, 4),
-                      ),
-                    ]),
         ),
         child: inner,
       );
@@ -1312,14 +1296,6 @@ class _NxSeasonTabState extends State<_NxSeasonTab> {
               color: borderCol,
               width: _f ? 2.0 : (widget.active ? 1.4 : 1.0),
             ),
-            boxShadow: (_f || widget.active)
-                ? [
-                    BoxShadow(
-                      color: glowCol.withAlpha(_f ? 0x99 : 0x55),
-                      blurRadius: _f ? 14 : 10,
-                    ),
-                  ]
-                : null,
           ),
           child: Text(
             widget.label,
@@ -1411,15 +1387,6 @@ class _NxEpCardState extends State<_NxEpCard> {
                       color: _f ? vividBorder : Colors.white.withAlpha(0x22),
                       width: _f ? 2.4 : 1.0,
                     ),
-                    boxShadow: _f
-                        ? [
-                            BoxShadow(
-                              color: glowCol.withAlpha(0xAA),
-                              blurRadius: 18,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : null,
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(s(8)),

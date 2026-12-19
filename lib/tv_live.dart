@@ -700,7 +700,7 @@ class _TvLiveState extends State<TvLive> {
                     child: TvTile(
                         focusNode: _previewNode,
                         bare: true,
-                        scale: 1.04,
+                        scale: 1.0,
                         onTap: () => _ok(it),
                         builder: (c, f) => Container(
                             decoration: BoxDecoration(
@@ -712,11 +712,13 @@ class _TvLiveState extends State<TvLive> {
                                 borderRadius: BorderRadius.circular(9),
                                 child: AspectRatio(
                                     aspectRatio: 16 / 9,
-                                    child: player is! Player
-                                        ? ExoView(player: player)
-                                        : Video(
-                                            controller: controller,
-                                            controls: NoVideoControls)))))),
+                                    child: ColoredBox(
+                                        color: Colors.black,
+                                        child: player is! Player
+                                            ? ExoView(player: player, preview: true)
+                                            : Video(
+                                                controller: controller,
+                                                controls: NoVideoControls))))))),
                 SizedBox(height: _s(c, 14)),
                 Builder(builder: (c) {
                   final (nm, tgs) = _cleanCh(it.name);
