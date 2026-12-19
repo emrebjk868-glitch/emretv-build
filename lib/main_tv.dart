@@ -2121,8 +2121,8 @@ class _TvHomeState extends State<TvHome> {
               horizontal: _s(context, 20), vertical: _s(context, 4)),
           decoration: BoxDecoration(
               color: tab == 0
-                  ? TvTheme.p.surface.withAlpha(0x5E)
-                  : TvTheme.p.surface.withAlpha(0xD6),
+                  ? TvTheme.p.surface.withAlpha(0x28)
+                  : TvTheme.p.surface.withAlpha(0x99),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                   color: Colors.white.withAlpha(tab == 0 ? 0x2B : 0x1F),
