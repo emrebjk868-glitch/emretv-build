@@ -342,6 +342,27 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
             ),
           ),
 
+          // 3b) Ana sayfa ile uyumlu hafif tema parlamasi (sag taraf keskin kalir)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.75, -0.45),
+                    radius: 1.05,
+                    colors: [
+                      (p.id == 'antrasit' ? p.mark : p.accent)
+                          .withAlpha(p.id == 'antrasit' ? 0x12 : 0x26),
+                      p.bgTop.withAlpha(0x1C),
+                      const Color(0x00000000),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
           // 4) İçerik alanı
           Positioned.fill(
             child: SingleChildScrollView(
@@ -517,7 +538,18 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.star_rounded, color: p.mark, size: s(18)),
+                        Icon(
+                          Icons.star_rounded,
+                          color: p.mark,
+                          size: s(18),
+                          shadows: [
+                            Shadow(
+                              color: (p.id == 'antrasit' ? p.mark : p.accent)
+                                  .withAlpha(0xAA),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
                         SizedBox(width: s(4)),
                         Text(
                           score.toStringAsFixed(1),
@@ -597,13 +629,25 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: prog > 0 ? prog : 0.04,
-                            minHeight: s(4),
-                            color: p.mark,
-                            backgroundColor: Colors.white.withAlpha(0x38),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (p.id == 'antrasit' ? p.mark : p.accent)
+                                    .withAlpha(0x66),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: prog > 0 ? prog : 0.04,
+                              minHeight: s(4.5),
+                              color: p.mark,
+                              backgroundColor: Colors.white.withAlpha(0x34),
+                            ),
                           ),
                         ),
                       ),
@@ -612,7 +656,9 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                         Text(
                           leftInfo,
                           style: TextStyle(
-                            color: p.soft,
+                            color: p.id == 'antrasit'
+                                ? p.soft
+                                : Color.lerp(p.mark, Colors.white, 0.35)!,
                             fontSize: s(12.5),
                             fontWeight: FontWeight.w600,
                           ),
@@ -721,20 +767,24 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
         padding: EdgeInsets.symmetric(horizontal: s(11), vertical: s(4)),
         decoration: BoxDecoration(
           color: highlight
-              ? p.accentDeep.withAlpha(0x88)
-              : Colors.white.withAlpha(0x1C),
+              ? p.accentDeep.withAlpha(0xBA)
+              : p.hudA.withAlpha(0xB8),
           borderRadius: BorderRadius.circular(s(14)),
           border: Border.all(
             color: highlight
-                ? p.mark.withAlpha(0x88)
-                : Colors.white.withAlpha(0x30),
+                ? p.mark.withAlpha(0xAA)
+                : p.mark.withAlpha(0x40),
             width: 1,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: highlight ? p.soft : Colors.white.withAlpha(0xEA),
+            color: highlight
+                ? (p.id == 'antrasit'
+                    ? p.soft
+                    : Color.lerp(p.mark, Colors.white, 0.42)!)
+                : Colors.white.withAlpha(0xF0),
             fontSize: s(12),
             fontWeight: FontWeight.w600,
           ),
@@ -887,6 +937,10 @@ class _NxCircleBtnState extends State<_NxCircleBtn> {
   @override
   Widget build(BuildContext context) {
     final p = TvTheme.p;
+    final isAnt = p.id == 'antrasit';
+    final glowCol = isAnt ? p.mark : p.accent;
+    final rimCol = isAnt ? p.ring : Color.lerp(p.accent, p.mark, 0.45)!;
+
     return Focus(
       onFocusChange: (v) {
         if (mounted) setState(() => _f = v);
@@ -906,26 +960,49 @@ class _NxCircleBtnState extends State<_NxCircleBtn> {
         onTap: widget.onTap,
         child: AnimatedScale(
           scale: _f ? 1.12 : 1.0,
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOutCubic,
-          child: Container(
+          duration: const Duration(milliseconds: 160),
+          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
             width: widget.size,
             height: widget.size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _f ? p.btn : p.hudA.withAlpha(0xB8),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: _f
+                    ? [
+                        Color.lerp(p.hudA, p.accentDeep, 0.22)!,
+                        isAnt
+                            ? Color.lerp(p.hudB, p.accentDeep, 0.78)!
+                            : Color.lerp(p.accentDeep, p.accent, 0.25)!,
+                      ]
+                    : [
+                        p.hudA.withAlpha(0xCC),
+                        Color.lerp(p.hudB, p.accentDeep, 0.28)!
+                            .withAlpha(0xC8),
+                      ],
+              ),
               border: Border.all(
-                color: _f ? p.btnRing : Colors.white.withAlpha(0x38),
-                width: _f ? 1.8 : 1.0,
+                color: _f ? rimCol : p.mark.withAlpha(0x55),
+                width: _f ? 2.0 : 1.2,
               ),
               boxShadow: _f
-                  ? [BoxShadow(color: p.accent.withAlpha(0x88), blurRadius: 14)]
-                  : null,
+                  ? [
+                      BoxShadow(
+                        color: glowCol.withAlpha(isAnt ? 0x7A : 0xB8),
+                        blurRadius: 18,
+                      ),
+                    ]
+                  : const [
+                      BoxShadow(color: Color(0x55000000), blurRadius: 8),
+                    ],
             ),
             child: Icon(
               widget.icon,
               size: widget.iconSize,
-              color: _f ? p.onBtn : Colors.white.withAlpha(0xE8),
+              color: Colors.white.withAlpha(_f ? 0xFF : 0xEA),
             ),
           ),
         ),
@@ -965,19 +1042,153 @@ class _NxBtnState extends State<_NxBtn> {
   Widget build(BuildContext context) {
     final p = TvTheme.p;
     final s = widget.s;
+    final isAnt = p.id == 'antrasit';
     final disabled = widget.onTap == null;
-    final isSolid = widget.primary && (_f || !disabled);
-    final bg = _f
-        ? (widget.primary ? p.btn : p.hudB.withAlpha(0xEE))
-        : (widget.primary
-            ? p.btn.withAlpha(disabled ? 0x55 : 0xCC)
-            : Colors.white.withAlpha(0x1E));
-    final fg = isSolid ? p.onBtn : Colors.white.withAlpha(disabled ? 0x66 : 0xF0);
-    final borderColor = _f
-        ? (widget.primary ? p.btnRing : p.ring)
-        : (widget.primary
-            ? p.mark.withAlpha(0x90)
-            : Colors.white.withAlpha(0x36));
+    final glowCol = isAnt ? p.mark : p.accent;
+    final fg = Colors.white.withAlpha(disabled ? 0x66 : (_f ? 0xFF : 0xF5));
+
+    final inner = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          widget.icon,
+          size: s(20),
+          color: (!_f && widget.iconColor != null) ? widget.iconColor : fg,
+          shadows: const [
+            Shadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 1)),
+          ],
+        ),
+        SizedBox(width: s(8)),
+        Text(
+          widget.label,
+          style: TextStyle(
+            color: fg,
+            fontSize: s(15),
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+            shadows: const [
+              Shadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 1)),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    Widget pill;
+    if (widget.primary) {
+      final rimTop = disabled
+          ? Colors.white24
+          : (_f
+              ? (isAnt
+                  ? p.ring.withAlpha(0xE6)
+                  : Color.lerp(p.ring, Colors.white, 0.25)!)
+              : p.ring.withAlpha(0x88));
+      final rimBot = disabled
+          ? Colors.white12
+          : (_f
+              ? (isAnt ? p.btnRing : Color.lerp(p.accent, p.mark, 0.45)!)
+              : (isAnt ? p.mark : p.accent));
+      final fillTop = disabled
+          ? p.hudA.withAlpha(0xAA)
+          : (_f
+              ? Color.lerp(p.hudA, p.accentDeep, 0.22)!.withAlpha(0xF6)
+              : p.hudA.withAlpha(0xF0));
+      final fillBot = disabled
+          ? p.hudB.withAlpha(0xAA)
+          : (_f
+              ? (isAnt
+                  ? Color.lerp(p.hudB, p.accentDeep, 0.78)!.withAlpha(0xFA)
+                  : Color.lerp(p.accentDeep, p.accent, 0.25)!.withAlpha(0xFA))
+              : Color.lerp(p.hudB, p.accentDeep, 0.56)!.withAlpha(0xF4));
+
+      pill = AnimatedContainer(
+        duration: const Duration(milliseconds: 170),
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        padding: EdgeInsets.all(_f ? 2.2 : 1.5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(s(28)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [rimTop, rimBot],
+          ),
+          boxShadow: disabled
+              ? null
+              : [
+                  BoxShadow(
+                    color: glowCol.withAlpha(
+                      _f ? (isAnt ? 0x7A : 0xCC) : (isAnt ? 0x3D : 0x80),
+                    ),
+                    blurRadius: _f ? 26 : 18,
+                    offset: Offset(0, _f ? 6 : 5),
+                  ),
+                  if (_f && !isAnt)
+                    BoxShadow(
+                      color: p.mark.withAlpha(0x55),
+                      blurRadius: 10,
+                    ),
+                ],
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(s(_f ? 25.8 : 26.5)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [fillTop, fillBot],
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: s(24), vertical: s(11.5)),
+            child: inner,
+          ),
+        ),
+      );
+    } else {
+      final borderCol = _f
+          ? (isAnt ? p.ring : Color.lerp(p.accent, p.ring, 0.35)!)
+          : p.mark.withAlpha(0x62);
+      pill = AnimatedContainer(
+        duration: const Duration(milliseconds: 170),
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        padding: EdgeInsets.symmetric(horizontal: s(23), vertical: s(12)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(s(28)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: _f
+                ? [
+                    p.hudA.withAlpha(0xF4),
+                    Color.lerp(p.hudB, p.accentDeep, 0.62)!.withAlpha(0xF4),
+                  ]
+                : [
+                    p.hudA.withAlpha(0xDA),
+                    Color.lerp(p.hudB, p.accentDeep, 0.34)!.withAlpha(0xD4),
+                  ],
+          ),
+          border: Border.all(color: borderCol, width: _f ? 2.0 : 1.25),
+          boxShadow: disabled
+              ? null
+              : (_f
+                  ? [
+                      BoxShadow(
+                        color: glowCol.withAlpha(isAnt ? 0x70 : 0xB4),
+                        blurRadius: 20,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : const [
+                      BoxShadow(
+                        color: Color(0x55000000),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                      ),
+                    ]),
+        ),
+        child: inner,
+      );
+    }
 
     return Focus(
       autofocus: widget.autofocus,
@@ -1000,48 +1211,9 @@ class _NxBtnState extends State<_NxBtn> {
         onTap: widget.onTap,
         child: AnimatedScale(
           scale: _f ? 1.06 : 1.0,
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.symmetric(horizontal: s(22), vertical: s(12)),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(s(28)),
-              border: Border.all(color: borderColor, width: _f ? 2.0 : 1.1),
-              boxShadow: _f
-                  ? [
-                      BoxShadow(
-                        color: p.accent.withAlpha(0x88),
-                        blurRadius: 20,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  widget.icon,
-                  size: s(20),
-                  color: (!_f && widget.iconColor != null)
-                      ? widget.iconColor
-                      : fg,
-                ),
-                SizedBox(width: s(8)),
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: s(15),
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          duration: const Duration(milliseconds: 170),
+          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+          child: pill,
         ),
       ),
     );
@@ -1071,10 +1243,11 @@ class _NxSeasonTabState extends State<_NxSeasonTab> {
   Widget build(BuildContext context) {
     final p = TvTheme.p;
     final s = widget.s;
-    final bg = widget.active
-        ? p.btn
-        : (_f ? p.hudB.withAlpha(0xEC) : Colors.white.withAlpha(0x16));
-    final fg = widget.active ? p.onBtn : Colors.white.withAlpha(0xEC);
+    final isAnt = p.id == 'antrasit';
+    final glowCol = isAnt ? p.mark : p.accent;
+    final borderCol = _f
+        ? (isAnt ? p.ring : Color.lerp(p.accent, p.mark, 0.45)!)
+        : (widget.active ? p.mark : p.mark.withAlpha(0x38));
 
     return Focus(
       onFocusChange: (v) {
@@ -1101,25 +1274,49 @@ class _NxSeasonTabState extends State<_NxSeasonTab> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 160),
+          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
           padding: EdgeInsets.symmetric(horizontal: s(16), vertical: s(7)),
           decoration: BoxDecoration(
-            color: bg,
             borderRadius: BorderRadius.circular(s(20)),
-            border: Border.all(
-              color: _f
-                  ? p.ring
-                  : (widget.active ? p.mark : Colors.white.withAlpha(0x28)),
-              width: _f ? 2.0 : 1.0,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: widget.active
+                  ? [
+                      Color.lerp(p.hudA, p.accentDeep, 0.22)!,
+                      isAnt
+                          ? Color.lerp(p.hudB, p.accentDeep, 0.78)!
+                          : Color.lerp(p.accentDeep, p.accent, 0.28)!,
+                    ]
+                  : (_f
+                      ? [
+                          p.hudA.withAlpha(0xF0),
+                          Color.lerp(p.hudB, p.accentDeep, 0.56)!
+                              .withAlpha(0xF0),
+                        ]
+                      : [
+                          p.hudA.withAlpha(0xB8),
+                          p.hudB.withAlpha(0xB0),
+                        ]),
             ),
-            boxShadow: _f
-                ? [BoxShadow(color: p.accent.withAlpha(0x70), blurRadius: 12)]
+            border: Border.all(
+              color: borderCol,
+              width: _f ? 2.0 : (widget.active ? 1.4 : 1.0),
+            ),
+            boxShadow: (_f || widget.active)
+                ? [
+                    BoxShadow(
+                      color: glowCol.withAlpha(_f ? 0x99 : 0x55),
+                      blurRadius: _f ? 14 : 10,
+                    ),
+                  ]
                 : null,
           ),
           child: Text(
             widget.label,
             style: TextStyle(
-              color: fg,
+              color: Colors.white.withAlpha((widget.active || _f) ? 0xFF : 0xDD),
               fontSize: s(13.5),
               fontWeight: FontWeight.w700,
             ),
@@ -1157,6 +1354,9 @@ class _NxEpCardState extends State<_NxEpCard> {
   Widget build(BuildContext context) {
     final p = TvTheme.p;
     final s = widget.s;
+    final isAnt = p.id == 'antrasit';
+    final glowCol = isAnt ? p.mark : p.accent;
+    final vividBorder = isAnt ? p.ring : Color.lerp(p.accent, p.mark, 0.45)!;
     final cw = s(248);
     final ch = cw * 9 / 16;
 
@@ -1191,29 +1391,30 @@ class _NxEpCardState extends State<_NxEpCard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: _f ? 1.04 : 1.0,
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
+                scale: _f ? 1.045 : 1.0,
+                duration: const Duration(milliseconds: 180),
+                curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                 child: Container(
                   width: cw,
                   height: ch,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(s(10)),
                     border: Border.all(
-                      color: _f ? p.ring : Colors.white.withAlpha(0x22),
-                      width: _f ? 2.2 : 1.0,
+                      color: _f ? vividBorder : Colors.white.withAlpha(0x22),
+                      width: _f ? 2.4 : 1.0,
                     ),
                     boxShadow: _f
                         ? [
                             BoxShadow(
-                              color: p.accent.withAlpha(0x75),
-                              blurRadius: 16,
+                              color: glowCol.withAlpha(0xAA),
+                              blurRadius: 18,
+                              offset: const Offset(0, 4),
                             ),
                           ]
                         : null,
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(s(8.5)),
+                    borderRadius: BorderRadius.circular(s(8)),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -1240,8 +1441,20 @@ class _NxEpCardState extends State<_NxEpCard> {
                         Center(
                           child: Icon(
                             Icons.play_circle_fill_rounded,
-                            size: s(38),
-                            color: _f ? p.btn : Colors.white.withAlpha(0xB8),
+                            size: s(40),
+                            color: _f
+                                ? (isAnt
+                                    ? Colors.white
+                                    : Color.lerp(p.mark, Colors.white, 0.15)!)
+                                : Colors.white.withAlpha(0xC2),
+                            shadows: _f
+                                ? [
+                                    Shadow(
+                                      color: glowCol.withAlpha(0xCC),
+                                      blurRadius: 14,
+                                    ),
+                                  ]
+                                : null,
                           ),
                         ),
                         if (widget.prog > 0)
@@ -1278,7 +1491,9 @@ class _NxEpCardState extends State<_NxEpCard> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: p.soft,
+                    color: isAnt
+                        ? p.soft
+                        : Color.lerp(p.mark, Colors.white, 0.35)!,
                     fontSize: s(11.5),
                     fontWeight: FontWeight.w600,
                   ),

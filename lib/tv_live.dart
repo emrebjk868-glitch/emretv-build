@@ -27,24 +27,296 @@ class _TvLiveState extends State<TvLive> {
   dynamic _pl;
   VideoController? _vc;
   bool _tuned = false;
+  String? _focusCat;
+  int _chanIdx = 0;
+  bool _onStar = false;
+
+  final ScrollController _catCtrl = ScrollController();
+  final ScrollController _chanCtrl = ScrollController();
   final FocusNode _catBox = FocusNode(
       canRequestFocus: false, skipTraversal: true, debugLabel: 'live-cats');
+  final FocusNode _chanBox = FocusNode(
+      canRequestFocus: false, skipTraversal: true, debugLabel: 'live-chans');
   final FocusNode _editBox = FocusNode(
       canRequestFocus: false, skipTraversal: true, debugLabel: 'live-edit');
+  final FocusNode _editNode = FocusNode(debugLabel: 'live-cat-edit');
+  final FocusNode _previewNode = FocusNode(debugLabel: 'live-preview');
+  final Map<int, FocusNode> _catNodes = {};
+  final Map<int, FocusNode> _chanNodes = {};
+  final Map<int, FocusNode> _starNodes = {};
+
+  FocusNode _catNode(int idx) =>
+      _catNodes.putIfAbsent(idx, () => FocusNode(debugLabel: 'lc-$idx'));
+  FocusNode _chanNode(int idx) =>
+      _chanNodes.putIfAbsent(idx, () => FocusNode(debugLabel: 'ch-$idx'));
+  FocusNode _starNode(int idx) =>
+      _starNodes.putIfAbsent(idx, () => FocusNode(debugLabel: 'st-$idx'));
+
+  double _catRowH(BuildContext c) => _s(c, 46) + 12;
+  double _chanRowH(BuildContext c) => _s(c, 64) + 12;
+
+  void _scrollToIndex(ScrollController sc, int idx, double rowH,
+      {bool jump = false}) {
+    if (!sc.hasClients) return;
+    final vh = sc.position.viewportDimension;
+    final maxOff = sc.position.maxScrollExtent;
+    final top = idx * rowH;
+    final bot = top + rowH;
+    final cur = sc.offset;
+    double? target;
+    if (top < cur) {
+      target = top;
+    } else if (bot > cur + vh) {
+      target = bot - vh;
+    }
+    if (target != null) {
+      final c = target.clamp(0.0, maxOff);
+      if (jump || (c - cur).abs() > rowH * 4) {
+        sc.jumpTo(c);
+      } else {
+        sc.animateTo(
+          c,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+        );
+      }
+    }
+  }
+
+  void _focusCatAt(int idx, {int tries = 0}) {
+    if (!mounted) return;
+    final total = shownCats.length + 1;
+    if (total <= 0) return;
+    final i = idx.clamp(0, total - 1);
+    final rowH = _catRowH(context);
+    _scrollToIndex(_catCtrl, i, rowH, jump: tries > 0);
+    final node = i == shownCats.length ? _editNode : _catNode(i);
+    if (node.parent != null && node.context != null) {
+      node.requestFocus();
+      return;
+    }
+    if (tries < 6) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusCatAt(i, tries: tries + 1);
+      });
+    }
+  }
+
+  void _focusChanAt(int idx, {bool star = false, int tries = 0}) {
+    if (!mounted || list.isEmpty) return;
+    final i = idx.clamp(0, list.length - 1);
+    _chanIdx = i;
+    _onStar = star;
+    final rowH = _chanRowH(context);
+    _scrollToIndex(_chanCtrl, i, rowH, jump: tries > 0);
+    final node = star ? _starNode(i) : _chanNode(i);
+    if (node.parent != null && node.context != null) {
+      node.requestFocus();
+      return;
+    }
+    if (tries < 6) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusChanAt(i, star: star, tries: tries + 1);
+      });
+    }
+  }
+
+  void _enterLoadedCat(String targetCatId) {
+    final f = chans;
+    if (f == null) return;
+    f.then((items) {
+      if (!mounted ||
+          !TvLive.active.value ||
+          cat?.id != targetCatId ||
+          _focusCat != targetCatId) {
+        return;
+      }
+      if (items.isEmpty) return;
+      list = items;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            cat?.id == targetCatId &&
+            _focusCat == targetCatId &&
+            list.isNotEmpty) {
+          final pIdx = playing == null
+              ? -1
+              : list.indexWhere((e) => e.key == playing!.key);
+          _focusChanAt(pIdx >= 0 ? pIdx : 0);
+        }
+      });
+    }).catchError((_) {});
+  }
 
   bool _focusCatImpl() {
     if (!mounted || !TvLive.active.value) return false;
-    final list = _catBox.traversalDescendants
-        .where((n) =>
-            n.canRequestFocus &&
-            n.parent != null &&
-            !n.ancestors.contains(_editBox))
-        .toList()
-      ..sort((a, b) => a.rect.top.compareTo(b.rect.top));
-    if (list.isEmpty) return false;
-    list.first.requestFocus();
+    final activeId = _focusCat ?? cat?.id;
+    final idx = activeId == null
+        ? 0
+        : shownCats.indexWhere((c) => c.id == activeId);
+    _focusCatAt(idx < 0 ? 0 : idx);
     return true;
   }
+
+  KeyEventResult _onCatKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final isRepeat = e is KeyRepeatEvent;
+    final total = shownCats.length + 1;
+    final cur = FocusManager.instance.primaryFocus;
+    int idx = -1;
+    if (cur == _editNode) {
+      idx = shownCats.length;
+    } else {
+      for (final en in _catNodes.entries) {
+        if (en.value == cur) {
+          idx = en.key;
+          break;
+        }
+      }
+    }
+    if (idx < 0) {
+      idx = shownCats.indexWhere((c) => c.id == (_focusCat ?? cat?.id));
+      if (idx < 0) idx = 0;
+    }
+
+    if (k == LogicalKeyboardKey.arrowDown) {
+      if (idx < total - 1) _focusCatAt(idx + 1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      if (idx > 0) {
+        _focusCatAt(idx - 1);
+        return KeyEventResult.handled;
+      }
+      // En ust kategoride basili tutma (repeat) sekmeye tasmaz; tek basista ust bara cikar
+      return isRepeat ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (isRepeat || edit) return KeyEventResult.handled;
+      if (idx >= 0 && idx < shownCats.length) {
+        final target = shownCats[idx];
+        t?.cancel();
+        _focusCat = target.id;
+        if (cat?.id != target.id) {
+          _pick(target, now: true);
+          _enterLoadedCat(target.id);
+        } else if (list.isNotEmpty) {
+          final pIdx = playing == null
+              ? -1
+              : list.indexWhere((item) => item.key == playing!.key);
+          _focusChanAt(pIdx >= 0 ? pIdx : _chanIdx);
+        } else {
+          _enterLoadedCat(target.id);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onChanKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final isRepeat = e is KeyRepeatEvent;
+
+    if (k != LogicalKeyboardKey.arrowUp &&
+        k != LogicalKeyboardKey.arrowDown &&
+        k != LogicalKeyboardKey.arrowLeft &&
+        k != LogicalKeyboardKey.arrowRight &&
+        k != LogicalKeyboardKey.pageUp &&
+        k != LogicalKeyboardKey.pageDown &&
+        k != LogicalKeyboardKey.channelUp &&
+        k != LogicalKeyboardKey.channelDown) {
+      return KeyEventResult.ignored;
+    }
+
+    if (list.isEmpty) return KeyEventResult.handled;
+
+    final cur = FocusManager.instance.primaryFocus;
+    int idx = -1;
+    bool onStar = _onStar;
+    for (final en in _chanNodes.entries) {
+      if (en.value == cur) {
+        idx = en.key;
+        onStar = false;
+        break;
+      }
+    }
+    if (idx < 0) {
+      for (final en in _starNodes.entries) {
+        if (en.value == cur) {
+          idx = en.key;
+          onStar = true;
+          break;
+        }
+      }
+    }
+    if (idx < 0 || idx >= list.length) {
+      idx = _chanIdx.clamp(0, list.length - 1);
+    }
+
+    if (k == LogicalKeyboardKey.arrowDown) {
+      if (idx < list.length - 1) _focusChanAt(idx + 1, star: onStar);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      if (idx > 0) _focusChanAt(idx - 1, star: onStar);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageDown ||
+        k == LogicalKeyboardKey.channelUp) {
+      _focusChanAt(idx + 7, star: onStar);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageUp ||
+        k == LogicalKeyboardKey.channelDown) {
+      _focusChanAt(idx - 7, star: onStar);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (isRepeat) return KeyEventResult.handled;
+      if (!onStar) {
+        _focusChanAt(idx, star: true);
+      } else if (sel != null &&
+          _previewNode.parent != null &&
+          _previewNode.context != null) {
+        _previewNode.requestFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      if (isRepeat) return KeyEventResult.handled;
+      if (onStar) {
+        _focusChanAt(idx, star: false);
+      } else {
+        t?.cancel();
+        final ci = shownCats.indexWhere((c) => c.id == cat?.id);
+        _focusCat = cat?.id;
+        _focusCatAt(ci < 0 ? 0 : ci);
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _onPreviewKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      if (list.isNotEmpty) _focusChanAt(_chanIdx, star: true);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.arrowDown ||
+        k == LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   dynamic get player {
     if (_pl == null) {
       _pl = exoOn()
@@ -69,6 +341,7 @@ class _TvLiveState extends State<TvLive> {
     TvLive.active.addListener(_act);
     TvLive.focusCat = _focusCatImpl;
     cat = cats.first;
+    _focusCat = cat?.id;
     _load();
     widget.d.cats(Kind.live).then((l) {
       if (!mounted) return;
@@ -80,6 +353,7 @@ class _TvLiveState extends State<TvLive> {
         final noFav = Store.favorites().every((i) => i.kind != Kind.live);
         if (noFav && real.isNotEmpty) {
           cat = real.first;
+          _focusCat = cat?.id;
           _load();
         }
       });
@@ -92,8 +366,22 @@ class _TvLiveState extends State<TvLive> {
     pt?.cancel();
     TvLive.active.removeListener(_act);
     if (TvLive.focusCat == _focusCatImpl) TvLive.focusCat = null;
+    _catCtrl.dispose();
+    _chanCtrl.dispose();
     _catBox.dispose();
+    _chanBox.dispose();
     _editBox.dispose();
+    _editNode.dispose();
+    _previewNode.dispose();
+    for (final n in _catNodes.values) {
+      n.dispose();
+    }
+    for (final n in _chanNodes.values) {
+      n.dispose();
+    }
+    for (final n in _starNodes.values) {
+      n.dispose();
+    }
     if (_pl != null) tvUnreg(_pl!);
     _pl?.dispose();
     super.dispose();
@@ -116,6 +404,7 @@ class _TvLiveState extends State<TvLive> {
         ];
         if (cat != null && !cats.any((c) => c.id == cat!.id)) {
           cat = cats.first;
+          _focusCat = cat?.id;
           _load();
         }
       }
@@ -135,24 +424,28 @@ class _TvLiveState extends State<TvLive> {
           focusNode: _editBox,
           canRequestFocus: false,
           skipTraversal: true,
-          child: TvTile(scale: 1.03,
-          onTap: _toggleEdit,
-          builder: (c, f) => Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 14, vertical: _s(c, 12)),
-              decoration: BoxDecoration(
-                  color: f ? _glass : const Color(0x14FFFFFF),
-                  borderRadius: BorderRadius.circular(10)),
-              child: Row(children: [
-                Icon(edit ? Icons.check_rounded : Icons.tune_rounded,
-                    size: _s(c, 18),
-                    color: f ? Colors.white : Colors.white70),
-                const SizedBox(width: 8),
-                Text(edit ? 'Bitti' : 'Düzenle',
-                    style: TextStyle(
-                        color: f ? Colors.white : Colors.white,
-                        fontSize: _s(c, 15))),
-              ])))));
+          child: Center(
+              child: TvTile(
+                  focusNode: _editNode,
+                  scale: 1.03,
+                  onTap: _toggleEdit,
+                  builder: (c, f) => Container(
+                      height: _s(c, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                          color: f ? _glass : const Color(0x14FFFFFF),
+                          borderRadius: BorderRadius.circular(10)),
+                      child: Row(children: [
+                        Icon(edit ? Icons.check_rounded : Icons.tune_rounded,
+                            size: _s(c, 18),
+                            color: f ? Colors.white : Colors.white70),
+                        const SizedBox(width: 8),
+                        Text(edit ? 'Bitti' : 'Düzenle',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: _s(c, 15))),
+                      ]))))));
 
   void _load() {
     final c = cat!;
@@ -172,6 +465,10 @@ class _TvLiveState extends State<TvLive> {
     t?.cancel();
     void go() {
       if (!mounted) return;
+      list = [];
+      _chanIdx = 0;
+      _onStar = false;
+      if (_chanCtrl.hasClients) _chanCtrl.jumpTo(0);
       setState(() {
         cat = c;
         _load();
@@ -236,11 +533,10 @@ class _TvLiveState extends State<TvLive> {
     }
   }
 
-  // Kanal uzerine gelince 0.7 sn sonra onizlemeyi baslat
+  // Kanal uzerine gelince secili kanali guncelle
   void _focus(Item it) {
     setState(() => sel = it);
     pt?.cancel();
-    
   }
 
   // Tam ekranda kanal degistir: dir=1 sonraki, dir=-1 onceki
@@ -267,18 +563,32 @@ class _TvLiveState extends State<TvLive> {
     if (mounted) setState(() {});
   }
 
-  Widget _chan(Item it) => Padding(
+  Widget _chan(Item it, int idx) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
         Expanded(
-            child: TvTile(scale: 1.03,
+            child: TvTile(
+                focusNode: _chanNode(idx),
+                scale: 1.03,
                 onTap: () => _ok(it),
-                onFocus: () => _focus(it),
+                onFocus: () {
+                  _chanIdx = idx;
+                  _onStar = false;
+                  _focus(it);
+                },
                 builder: (c, f) => Container(
-                    padding: EdgeInsets.all(_s(c, 8)),
+                    height: _s(c, 64),
+                    padding: EdgeInsets.symmetric(horizontal: _s(c, 8)),
+                    alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
-                        color: f ? null : const Color(0x14FFFFFF), gradient: f ? LinearGradient(stops: const [0.0, 0.0085, 0.0085, 1.0], colors: [_mark, _mark, _glass, _glass]) : null, borderRadius: BorderRadius.circular(12)),
- child: Row(children: [
+                        color: f ? null : const Color(0x14FFFFFF),
+                        gradient: f
+                            ? LinearGradient(
+                                stops: const [0.0, 0.0085, 0.0085, 1.0],
+                                colors: [_mark, _mark, _glass, _glass])
+                            : null,
+                        borderRadius: BorderRadius.circular(12)),
+                    child: Row(children: [
                       SizedBox(
                           width: _s(c, 48),
                           height: _s(c, 48),
@@ -293,7 +603,9 @@ class _TvLiveState extends State<TvLive> {
                                   fontSize: _s(c, 16)))),
                     ])))),
         const SizedBox(width: 6),
-        TvTile(scale: 1.15,
+        TvTile(
+            focusNode: _starNode(idx),
+            scale: 1.15,
             onTap: () async {
               await Store.toggle(it);
               if (!mounted) return;
@@ -301,10 +613,15 @@ class _TvLiveState extends State<TvLive> {
                 if (cat?.id == '__fav') _load();
               });
             },
+            onFocus: () {
+              _chanIdx = idx;
+              _onStar = true;
+            },
             builder: (c, f) => Container(
                 padding: EdgeInsets.all(_s(c, 10)),
                 decoration: BoxDecoration(
-                    color: f ? _glass : const Color(0x14FFFFFF), shape: BoxShape.circle),
+                    color: f ? _glass : const Color(0x14FFFFFF),
+                    shape: BoxShape.circle),
                 child: Icon(
                     Store.isFavorite(it)
                         ? Icons.star_rounded
@@ -326,23 +643,30 @@ class _TvLiveState extends State<TvLive> {
         child: it == null
             ? _msg('Bir kanal seç')
             : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                TvTile(bare: true, scale: 1.04,
-                    onTap: () => _ok(it),
-                    builder: (c, f) => Container(
-                        decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: f ? _glow : Colors.transparent,
-                                width: 2)),
-                        child: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: AspectRatio(
-                                aspectRatio: 16 / 9,
-                                child: player is! Player
-                                    ? ExoView(player: player)
-                                    : Video(
-                                        controller: controller,
-                                        controls: NoVideoControls))))),
+                Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: _onPreviewKey,
+                    child: TvTile(
+                        focusNode: _previewNode,
+                        bare: true,
+                        scale: 1.04,
+                        onTap: () => _ok(it),
+                        builder: (c, f) => Container(
+                            decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                    color: f ? _glow : Colors.transparent,
+                                    width: 2)),
+                            child: ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: AspectRatio(
+                                    aspectRatio: 16 / 9,
+                                    child: player is! Player
+                                        ? ExoView(player: player)
+                                        : Video(
+                                            controller: controller,
+                                            controls: NoVideoControls)))))),
                 SizedBox(height: _s(c, 14)),
                 Text(it.name,
                     textAlign: TextAlign.center,
@@ -359,8 +683,6 @@ class _TvLiveState extends State<TvLive> {
               ]));
   }
 
-  String? _focusCat;
-
   @override
   Widget build(BuildContext context) => Padding(
       padding: EdgeInsets.fromLTRB(
@@ -368,67 +690,128 @@ class _TvLiveState extends State<TvLive> {
       child: Row(children: [
         SizedBox(
             width: _s(context, 210),
-            child: Focus(focusNode: _catBox, canRequestFocus: false, skipTraversal: true, child: ListView.builder(
-                itemCount: shownCats.length + 1,
-                itemBuilder: (c, i) {
-                  if (i == shownCats.length) return _editTile(c);
-                  final k = shownCats[i];
-                  final on = (_focusCat ?? cat?.id) == k.id;
-                  return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: TvTile(scale: 1.03,
-                          onTap: () {
-                            if (edit) {
-                              _hideToggle(k);
-                            } else {
-                              setState(() => _focusCat = k.id); _pick(k, now: true);
-                            }
-                          },
-                          onFocus: () {
- if (!edit) { setState(() => _focusCat = k.id); _pick(k); }
- },
-                          builder: (c, f) => Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: _s(c, 12)),
-                              decoration: BoxDecoration(
-                                  color: f ? _glass : null, gradient: (!f && on) ? LinearGradient(stops: const [0.0, 0.014, 0.014, 1.0], colors: [_mark, _mark, const Color(0x26FFFFFF), const Color(0x26FFFFFF)]) : null, borderRadius: BorderRadius.circular(12)),
-                              child: Text(k.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: f
-                                          ? Colors.white
-                                          : (edit &&
-                                                  Store.hidden(Kind.live)
-                                                      .contains(k.id))
-                                              ? Colors.white38
-                                              : Colors.white,
-                                      fontSize: _s(c, 15),
-                                      fontWeight: on
-                                          ? FontWeight.w700
-                                          : FontWeight.w400)))));
-                }))),
+            child: Focus(
+                focusNode: _catBox,
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _onCatKey,
+                child: ListView.builder(
+                    controller: _catCtrl,
+                    cacheExtent: _s(context, 480),
+                    itemExtent: _catRowH(context),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    itemCount: shownCats.length + 1,
+                    itemBuilder: (c, i) {
+                      if (i == shownCats.length) return _editTile(c);
+                      final k = shownCats[i];
+                      final on = (_focusCat ?? cat?.id) == k.id;
+                      return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Center(
+                              child: TvTile(
+                                  focusNode: _catNode(i),
+                                  scale: 1.03,
+                                  onTap: () {
+                                    if (edit) {
+                                      _hideToggle(k);
+                                    } else {
+                                      t?.cancel();
+                                      setState(() => _focusCat = k.id);
+                                      if (cat?.id != k.id) {
+                                        _pick(k, now: true);
+                                        _enterLoadedCat(k.id);
+                                      } else if (list.isNotEmpty) {
+                                        final pIdx = playing == null
+                                            ? -1
+                                            : list.indexWhere(
+                                                (item) =>
+                                                    item.key == playing!.key);
+                                        _focusChanAt(pIdx >= 0 ? pIdx : 0);
+                                      } else {
+                                        _enterLoadedCat(k.id);
+                                      }
+                                    }
+                                  },
+                                  onFocus: () {
+                                    if (!edit) {
+                                      setState(() => _focusCat = k.id);
+                                      _pick(k);
+                                    }
+                                  },
+                                  builder: (c, f) => Container(
+                                      height: _s(c, 46),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14),
+                                      alignment: Alignment.centerLeft,
+                                      decoration: BoxDecoration(
+                                          color: f ? _glass : null,
+                                          gradient: (!f && on)
+                                              ? LinearGradient(
+                                                  stops: const [
+                                                    0.0,
+                                                    0.014,
+                                                    0.014,
+                                                    1.0
+                                                  ],
+                                                  colors: [
+                                                    _mark,
+                                                    _mark,
+                                                    const Color(0x26FFFFFF),
+                                                    const Color(0x26FFFFFF)
+                                                  ])
+                                              : null,
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
+                                      child: Text(k.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: f
+                                                  ? Colors.white
+                                                  : (edit &&
+                                                          Store.hidden(
+                                                                  Kind.live)
+                                                              .contains(k.id))
+                                                      ? Colors.white38
+                                                      : Colors.white,
+                                              fontSize: _s(c, 15),
+                                              fontWeight: on
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w400))))));
+                    }))),
         const SizedBox(width: 16),
         SizedBox(
             width: _s(context, 400),
-            child: FutureBuilder<List<Item>>(
-                future: chans,
-                builder: (c, s) {
-                  if (s.hasError) return _msg('Kanallar yüklenemedi.');
-                  if (!s.hasData) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  final l = s.data!;
-                  list = l;
-                  if (l.isEmpty) {
-                    return _msg(cat?.id == '__fav'
-                        ? 'Favori kanal yok. Bir kanalın sağındaki yıldızda OK’a basarak ekle.'
-                        : 'Bu listede kanal yok.');
-                  }
-                  return ListView.builder(
-                      itemCount: l.length,
-                      itemBuilder: (c, i) => _chan(l[i]));
-                })),
+            child: Focus(
+                focusNode: _chanBox,
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _onChanKey,
+                child: FutureBuilder<List<Item>>(
+                    future: chans,
+                    builder: (c, s) {
+                      if (s.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (s.hasError) return _msg('Kanallar yüklenemedi.');
+                      if (!s.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final l = s.data!;
+                      list = l;
+                      if (l.isEmpty) {
+                        return _msg(cat?.id == '__fav'
+                            ? 'Favori kanal yok. Bir kanalın sağındaki yıldızda OK’a basarak ekle.'
+                            : 'Bu listede kanal yok.');
+                      }
+                      return ListView.builder(
+                          controller: _chanCtrl,
+                          cacheExtent: _s(context, 560),
+                          itemExtent: _chanRowH(context),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          itemCount: l.length,
+                          itemBuilder: (c, i) => _chan(l[i], i));
+                    }))),
         const SizedBox(width: 16),
         Expanded(child: _preview(context)),
       ]));
