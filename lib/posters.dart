@@ -11,6 +11,7 @@ import 'store.dart';
 import 'extras.dart';
 import 'tv_fancy.dart';
 import 'tv_theme.dart';
+import 'tv_detail_nx.dart';
 
 Future<void> openItem(BuildContext c, Xtream x, Item i) {
   final w = i.kind == Kind.live
@@ -470,7 +471,7 @@ class _DetailState extends State<DetailScreen> {
           ? _mobileBuild(context)
           : (UiX.tv ? _tvFancyBuild(context) : _tvBuild(context));
 
-  Widget _tvFancyBuild(BuildContext context) => TvFxDetail(
+  Widget _tvFancyBuild(BuildContext context) => TvNetflixDetail(
       item: widget.item,
       series: series,
       episode: episode,

@@ -1,4 +1,4 @@
-// EmreTV - TV tema sistemi (7 tema). Secim 'tv_theme' anahtariyla saklanir.
+// EmreTV - TV tema sistemi (9 tema). Secim 'tv_theme' anahtariyla saklanir.
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -220,6 +220,58 @@ class TvTheme {
     waveB: Color(0xFF0F5E4E),
   );
 
+  // 8) Turuncu (Canli ates turuncusu)
+  static const orange = TvPalette(
+    id: 'turuncu',
+    name: 'Turuncu',
+    desc: 'Canlı ateş turuncusu, koyu sıcak zemin',
+    bg: Color(0xFF120B06),
+    bgTop: Color(0xFF381A08),
+    bgMid: Color(0xFF170D07),
+    bgEnd: Color(0xFF080402),
+    surface: Color(0xFF22130A),
+    accent: Color(0xFFFF6D1F),
+    accentDeep: Color(0xFFB83E06),
+    mark: Color(0xFFFF7A29),
+    ring: Color(0xFFFFAB70),
+    soft: Color(0xFFFF9F60),
+    glass: Color(0xFF362014),
+    hudA: Color(0xE0160B05),
+    hudB: Color(0xE02D1608),
+    snack: Color(0xF022130A),
+    btn: Color(0xFFFF6D1F),
+    onBtn: Color(0xFF140902),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x80FF6D1F),
+    waveB: Color(0xFF9E3405),
+  );
+
+  // 9) Kahverengi (Koyu espresso ve sicak karamel)
+  static const brown = TvPalette(
+    id: 'kahverengi',
+    name: 'Kahverengi',
+    desc: 'Koyu espresso ve sıcak karamel tonu',
+    bg: Color(0xFF110C09),
+    bgTop: Color(0xFF302016),
+    bgMid: Color(0xFF160F0B),
+    bgEnd: Color(0xFF070503),
+    surface: Color(0xFF211711),
+    accent: Color(0xFFB07850),
+    accentDeep: Color(0xFF6B4226),
+    mark: Color(0xFFC89268),
+    ring: Color(0xFFE3B896),
+    soft: Color(0xFFD6A882),
+    glass: Color(0xFF33241B),
+    hudA: Color(0xE0150E0A),
+    hudB: Color(0xE0291B12),
+    snack: Color(0xF0211711),
+    btn: Color(0xFFC48B60),
+    onBtn: Color(0xFF140C07),
+    btnRing: Color(0xFFFFFFFF),
+    waveA: Color(0x80B07850),
+    waveB: Color(0xFF5C361D),
+  );
+
   static const List<TvPalette> all = [
     obsidian,
     navy,
@@ -228,7 +280,9 @@ class TvTheme {
     burgundy,
     amber,
     emerald,
-  ];
+      orange,
+    brown,
+];
 
   static TvPalette p = obsidian;
   static SharedPreferences? _prefs;
