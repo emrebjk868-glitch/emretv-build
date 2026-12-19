@@ -1316,10 +1316,6 @@ class _TvFullState extends State<_TvFull> {
                                                   }),
                                                 if (qRaw.isNotEmpty)
                                                   _badge(context, qRaw),
-                                                _badge(
-                                                    context, tvPicNames[_pic],
-                                                    ic: Icons
-                                                        .aspect_ratio_rounded),
                                               ]),
                                         ])),
                                     SizedBox(width: _s(context, 16)),

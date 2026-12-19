@@ -429,19 +429,10 @@ class _PlayerState extends State<PlayerScreen> {
         builder: (c) => FocusScope(
             autofocus: true,
             child: ListView(shrinkWrap: true, children: [
-              ListTile(autofocus: !focusPic, leading: const Icon(Icons.speed), title: Text('Hız: ${speed}x'),
+              ListTile(autofocus: true, leading: const Icon(Icons.speed), title: Text('Hız: ${speed}x'),
                   onTap: () { Navigator.pop(c); speedMenu(); }),
               ListTile(leading: const Icon(Icons.aspect_ratio), title: Text('Görüntü: ${fitNames[fit]}'),
                   onTap: () { Navigator.pop(c); _fitMenu(); }),
-              ListTile(autofocus: focusPic, leading: const Icon(Icons.palette),
-                  title: Text('Renk canlılığı: ${tvPicNames[pic]}'),
-                  onTap: () {
-                    Navigator.pop(c);
-                    nextPic();
-                    Future.delayed(const Duration(milliseconds: 200), () {
-                      if (mounted) _tvOptions(focusPic: true);
-                    });
-                  }),
               ListTile(leading: const Icon(Icons.subtitles), title: const Text('Ses / Altyazı'),
                   onTap: () { Navigator.pop(c); tracks(); }),
               if (!live)
