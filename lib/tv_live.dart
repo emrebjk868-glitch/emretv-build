@@ -1312,7 +1312,11 @@ class _TvFullState extends State<_TvFull> {
                                                   initialData: Extras.readPlayerFps(widget.o.player),
                                                   builder: (_, fsn) {
                                                     final fv = fsn.data ?? Extras.readPlayerFps(widget.o.player);
-                                                    final lf = (fv != null && fv >= 10) ? '${fv.round()} FPS' : '';
+                                                    final cur = widget.o.playing;
+                                                    if (fv != null && cur != null) Extras.saveFps(cur, fv);
+                                                    final lf = (fv != null && fv >= 10)
+                                                        ? '${fv.round()} FPS'
+                                                        : (cur != null ? Extras.fpsTag(cur, const {}) : '');
                                                     if (qTier.isEmpty && lf.isEmpty) return const SizedBox.shrink();
                                                     final lbl = qTier.isNotEmpty
                                                         ? (lf.isNotEmpty ? '$qTier • $lf' : qTier)

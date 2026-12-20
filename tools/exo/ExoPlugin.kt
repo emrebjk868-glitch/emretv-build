@@ -221,7 +221,6 @@ class ExoHolder(
 
     @Volatile private var lastFrameAt = 0L
     private var lastPosMs = -1L
-    private var lastProgressAt = 0L
     private var lastReconnectAt = 0L
     private var bufferingSince = 0L
 
@@ -284,7 +283,6 @@ class ExoHolder(
             if (!released && wantPlay && !ExoPlugin.appPaused && lastUrl != null) {
                 val now = SystemClock.elapsedRealtime()
                 lastReconnectAt = now
-                lastProgressAt = now
                 bufferingSince = now
                 lastPosMs = -1L
                 val u = lastUrl!!
@@ -312,7 +310,6 @@ class ExoHolder(
         val pos = p.currentPosition
         if (pos >= 0L && pos != lastPosMs) {
             lastPosMs = pos
-            lastProgressAt = now
             if (st == Player.STATE_READY && p.isPlaying) {
                 bufferingSince = 0L
                 if (retries > 0 && lastReconnectAt > 0L && now - lastReconnectAt >= 4000L) {
@@ -494,7 +491,6 @@ class ExoHolder(
                 }
                 send(mapOf("k" to "buf", "v" to (state == Player.STATE_BUFFERING)))
                 if (state == Player.STATE_READY) {
-                    lastProgressAt = now
                     if (lastReconnectAt == 0L || now - lastReconnectAt >= 3000L) retries = 0
                     sendPos()
                     p.videoFormat?.frameRate?.let { if (it > 0f) emitFps(it) }
@@ -550,7 +546,6 @@ class ExoHolder(
                 if (live && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     val now = SystemClock.elapsedRealtime()
                     lastReconnectAt = now
-                    lastProgressAt = now
                     bufferingSince = now
                     p.seekToDefaultPosition()
                     p.prepare()
@@ -656,7 +651,6 @@ class ExoHolder(
         lastPosMs = -1L
         lastFrameAt = 0L
         lastReconnectAt = 0L
-        lastProgressAt = now
         bufferingSince = if (play) now else 0L
         val shouldPlay = play && !ExoPlugin.appPaused
         if (shouldPlay) ExoPlugin.pauseOthers(id)
@@ -668,7 +662,6 @@ class ExoHolder(
         if (released) return
         wantPlay = true
         val now = SystemClock.elapsedRealtime()
-        lastProgressAt = now
         bufferingSince = 0L
         if (lastFrameAt > 0L) lastFrameAt = now
         if (ExoPlugin.appPaused) return

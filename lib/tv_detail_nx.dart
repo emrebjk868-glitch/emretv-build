@@ -96,7 +96,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
   @override
   void initState() {
     super.initState();
-    final k = widget.item.key;
+    final k = '${widget.item.key}|${widget.series || widget.episode ? 'tv' : 'm'}|${Extras.year(widget.item)}';
     final cb = _nxBackCache[k];
     if (cb != null) _backUrl = cb;
     final cl = _nxLogoCache[k];
