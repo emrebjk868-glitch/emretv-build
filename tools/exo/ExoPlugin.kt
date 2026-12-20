@@ -215,6 +215,88 @@ class ExoHolder(
         }
     }
 
+    @Volatile private var lastFps = 0f
+    @Volatile private var fpsGen = 0
+    private val vfm = object : VideoFrameMetadataListener {
+        private var localGen = -1
+        private var localLastPts = -1L
+        private val localDeltas = LongArray(16)
+        private var localCount = 0
+        private var localIdx = 0
+
+        override fun onVideoFrameAboutToBeRendered(
+            presentationTimeUs: Long,
+            releaseTimeNs: Long,
+            format: Format,
+            mediaFormat: MediaFormat?
+        ) {
+            if (released) return
+            try {
+                val g = fpsGen
+                if (g != localGen) {
+                    localGen = g
+                    localLastPts = -1L
+                    localCount = 0
+                    localIdx = 0
+                }
+                var f = format.frameRate
+                if (f <= 0f && mediaFormat != null && mediaFormat.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                    f = try {
+                        mediaFormat.getFloat(MediaFormat.KEY_FRAME_RATE)
+                    } catch (e: Exception) {
+                        try {
+                            mediaFormat.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
+                        } catch (e2: Exception) {
+                            0f
+                        }
+                    }
+                }
+                if (f >= 10f && f <= 125f) {
+                    if (lastFps <= 0f || Math.abs(f - lastFps) >= 0.4f) {
+                        val vf = f
+                        h.post { emitFps(vf) }
+                    }
+                    return
+                }
+                val prev = localLastPts
+                localLastPts = presentationTimeUs
+                if (prev >= 0L) {
+                    val d = presentationTimeUs - prev
+                    if (d in 7000L..100000L) {
+                        localDeltas[localIdx] = d
+                        localIdx = (localIdx + 1) % localDeltas.size
+                        if (localCount < localDeltas.size) localCount++
+                        if (localCount >= 12 && (lastFps <= 0f || localIdx == 0)) {
+                            val copy = localDeltas.copyOf(localCount)
+                            copy.sort()
+                            val med = copy[copy.size / 2]
+                            if (med > 0L) {
+                                val est = 1_000_000f / med.toFloat()
+                                h.post { emitFps(est) }
+                            }
+                        }
+                    } else if (d < 0L || d > 200000L) {
+                        localCount = 0
+                        localIdx = 0
+                    }
+                }
+            } catch (e: Exception) {}
+        }
+    }
+
+    private fun resetFps() {
+        lastFps = 0f
+        fpsGen++
+    }
+
+    private fun emitFps(raw: Float) {
+        if (released || raw.isNaN() || raw.isInfinite() || raw < 10f || raw > 125f) return
+        if (lastFps > 0f && Math.abs(raw - lastFps) < 0.4f) return
+        lastFps = raw
+        if (!live) ExoPlugin.afr(raw)
+        send(mapOf("k" to "fps", "v" to raw.toDouble()))
+    }
+
     init {
         ts.setParameters(
             ts.buildUponParameters()
@@ -384,87 +466,6 @@ class ExoHolder(
     }
 
     private var hasFirstFrame = false
-    @Volatile private var lastFps = 0f
-    @Volatile private var fpsGen = 0
-    private val vfm = object : VideoFrameMetadataListener {
-        private var localGen = -1
-        private var localLastPts = -1L
-        private val localDeltas = LongArray(16)
-        private var localCount = 0
-        private var localIdx = 0
-
-        override fun onVideoFrameAboutToBeRendered(
-            presentationTimeUs: Long,
-            releaseTimeNs: Long,
-            format: Format,
-            mediaFormat: MediaFormat?
-        ) {
-            if (released) return
-            try {
-                val g = fpsGen
-                if (g != localGen) {
-                    localGen = g
-                    localLastPts = -1L
-                    localCount = 0
-                    localIdx = 0
-                }
-                var f = format.frameRate
-                if (f <= 0f && mediaFormat != null && mediaFormat.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                    f = try {
-                        mediaFormat.getFloat(MediaFormat.KEY_FRAME_RATE)
-                    } catch (e: Exception) {
-                        try {
-                            mediaFormat.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
-                        } catch (e2: Exception) {
-                            0f
-                        }
-                    }
-                }
-                if (f >= 10f && f <= 125f) {
-                    if (lastFps <= 0f || Math.abs(f - lastFps) >= 0.4f) {
-                        val vf = f
-                        h.post { emitFps(vf) }
-                    }
-                    return
-                }
-                val prev = localLastPts
-                localLastPts = presentationTimeUs
-                if (prev >= 0L) {
-                    val d = presentationTimeUs - prev
-                    if (d in 7000L..100000L) {
-                        localDeltas[localIdx] = d
-                        localIdx = (localIdx + 1) % localDeltas.size
-                        if (localCount < localDeltas.size) localCount++
-                        if (localCount >= 12 && (lastFps <= 0f || localIdx == 0)) {
-                            val copy = localDeltas.copyOf(localCount)
-                            copy.sort()
-                            val med = copy[copy.size / 2]
-                            if (med > 0L) {
-                                val est = 1_000_000f / med.toFloat()
-                                h.post { emitFps(est) }
-                            }
-                        }
-                    } else if (d < 0L || d > 200000L) {
-                        localCount = 0
-                        localIdx = 0
-                    }
-                }
-            } catch (e: Exception) {}
-        }
-    }
-
-    private fun resetFps() {
-        lastFps = 0f
-        fpsGen++
-    }
-
-    private fun emitFps(raw: Float) {
-        if (released || raw.isNaN() || raw.isInfinite() || raw < 10f || raw > 125f) return
-        if (lastFps > 0f && Math.abs(raw - lastFps) < 0.4f) return
-        lastFps = raw
-        if (!live) ExoPlugin.afr(raw)
-        send(mapOf("k" to "fps", "v" to raw.toDouble()))
-    }
 
     fun attach(pv: ExoPlatformView) {
         views.add(pv)
