@@ -24,7 +24,11 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
+import android.os.SystemClock
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -210,8 +214,120 @@ class ExoHolder(
     private val tick = object : Runnable {
         override fun run() {
             if (released) return
-            if (!ExoPlugin.appPaused) sendPos()
+            if (!ExoPlugin.appPaused) { sendPos(); checkStall() }
             h.postDelayed(this, 300)
+        }
+    }
+
+    @Volatile private var lastFrameAt = 0L
+    private var lastPosMs = -1L
+    private var lastProgressAt = 0L
+    private var lastReconnectAt = 0L
+    private var bufferingSince = 0L
+
+    private fun extractHttpCode(err: Throwable?): Int {
+        var c: Throwable? = err
+        var depth = 0
+        while (c != null && depth < 6) {
+            if (c is HttpDataSource.InvalidResponseCodeException) return c.responseCode
+            c = c.cause
+            depth++
+        }
+        return -1
+    }
+
+    private fun retryDelayMs(attempt: Int, httpCode: Int): Long {
+        if (live) {
+            if (httpCode == 403 || httpCode == 429 || httpCode == 503) {
+                return when {
+                    attempt <= 0 -> 1200L
+                    attempt == 1 -> 2000L
+                    attempt == 2 -> 3000L
+                    else -> 4500L
+                }
+            }
+            if (httpCode == 400 || httpCode == 401 || httpCode == 404 || httpCode == 410) {
+                return when {
+                    attempt <= 0 -> 1500L
+                    attempt == 1 -> 3000L
+                    else -> 5000L
+                }
+            }
+            return when {
+                attempt <= 0 -> 200L
+                attempt == 1 -> 500L
+                attempt == 2 -> 1000L
+                attempt == 3 -> 2000L
+                attempt == 4 -> 3000L
+                else -> 4500L
+            }
+        }
+        return when {
+            attempt <= 0 -> 300L
+            attempt == 1 -> 800L
+            attempt == 2 -> 1500L
+            attempt == 3 -> 2500L
+            else -> 4000L
+        }
+    }
+
+    private fun scheduleRetry(httpCode: Int = -1) {
+        if (released || !wantPlay || ExoPlugin.appPaused || lastUrl == null) return
+        val hardHttp = httpCode == 400 || httpCode == 401 || httpCode == 404 || httpCode == 410
+        val maxRetries = if (hardHttp) 3 else (if (live) 20 else 8)
+        if (retries >= maxRetries) return
+        val delay = retryDelayMs(retries, httpCode)
+        retries++
+        cancelRetry()
+        val r = Runnable {
+            retryRun = null
+            if (!released && wantPlay && !ExoPlugin.appPaused && lastUrl != null) {
+                val now = SystemClock.elapsedRealtime()
+                lastReconnectAt = now
+                lastProgressAt = now
+                bufferingSince = now
+                lastPosMs = -1L
+                val u = lastUrl!!
+                if (live) {
+                    p.setMediaItem(MediaItem.fromUri(u))
+                    p.seekToDefaultPosition()
+                } else if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
+                    val keepPos = p.currentPosition.coerceAtLeast(0L)
+                    p.setMediaItem(MediaItem.fromUri(u), if (keepPos > 0L) keepPos else C.TIME_UNSET)
+                }
+                p.prepare()
+                p.playWhenReady = true
+            }
+        }
+        retryRun = r
+        h.postDelayed(r, delay)
+    }
+
+    private fun checkStall() {
+        if (released || !wantPlay || ExoPlugin.appPaused || lastUrl == null || retryRun != null) return
+        if (!p.playWhenReady) return
+        val st = p.playbackState
+        if (st == Player.STATE_ENDED || st == Player.STATE_IDLE) return
+        val now = SystemClock.elapsedRealtime()
+        val pos = p.currentPosition
+        if (pos >= 0L && pos != lastPosMs) {
+            lastPosMs = pos
+            lastProgressAt = now
+            if (st == Player.STATE_READY && p.isPlaying) {
+                bufferingSince = 0L
+                if (retries > 0 && lastReconnectAt > 0L && now - lastReconnectAt >= 4000L) {
+                    retries = 0
+                }
+            }
+            return
+        }
+        if (lastReconnectAt > 0L && now - lastReconnectAt < 4500L) return
+        val bufLimit = if (live) 8000L else 12000L
+        val bufStuck = st == Player.STATE_BUFFERING && bufferingSince > 0L && now - bufferingSince >= bufLimit
+        val frameStuck = live && hasFirstFrame && videoW > 0 && lastFrameAt > 0L && now - lastFrameAt >= 6500L
+        if (bufStuck || frameStuck) {
+            send(mapOf("k" to "buf", "v" to true))
+            scheduleRetry()
         }
     }
 
@@ -231,6 +347,7 @@ class ExoHolder(
             mediaFormat: MediaFormat?
         ) {
             if (released) return
+            lastFrameAt = SystemClock.elapsedRealtime()
             try {
                 val g = fpsGen
                 if (g != localGen) {
@@ -312,15 +429,35 @@ class ExoHolder(
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(20000)
+            .setConnectTimeoutMs(if (live) 4500 else 8000)
+            .setReadTimeoutMs(if (live) 6000 else 10000)
         val ef = DefaultExtractorsFactory().setTsExtractorFlags(
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
                 DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
         )
-        val msf = DefaultMediaSourceFactory(ctx, ef).setDataSourceFactory(http)
+        val errPolicy = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+                if (live) 1 else 2
+
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val ex = loadErrorInfo.exception
+                if (ex is HttpDataSource.InvalidResponseCodeException) {
+                    val code = ex.responseCode
+                    if (code == 400 || code == 401 || code == 403 || code == 404 || code == 410) {
+                        return C.TIME_UNSET
+                    }
+                }
+                if (loadErrorInfo.errorCount >= (if (live) 2 else 3)) {
+                    return C.TIME_UNSET
+                }
+                return if (live) 150L else 300L
+            }
+        }
+        val msf = DefaultMediaSourceFactory(ctx, ef)
+            .setDataSourceFactory(http)
+            .setLoadErrorHandlingPolicy(errPolicy)
         val lc = if (live) {
-            DefaultLoadControl.Builder().setBufferDurationsMs(8000, 30000, 1000, 3000).build()
+            DefaultLoadControl.Builder().setBufferDurationsMs(6000, 24000, 800, 1200).build()
         } else {
             DefaultLoadControl.Builder().setBufferDurationsMs(20000, 60000, 2000, 4000)
                 .setPrioritizeTimeOverSizeThresholds(true).build()
@@ -349,9 +486,16 @@ class ExoHolder(
         })
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                val now = SystemClock.elapsedRealtime()
+                if (state == Player.STATE_BUFFERING) {
+                    if (bufferingSince == 0L) bufferingSince = now
+                } else {
+                    bufferingSince = 0L
+                }
                 send(mapOf("k" to "buf", "v" to (state == Player.STATE_BUFFERING)))
                 if (state == Player.STATE_READY) {
-                    retries = 0
+                    lastProgressAt = now
+                    if (lastReconnectAt == 0L || now - lastReconnectAt >= 3000L) retries = 0
                     sendPos()
                     p.videoFormat?.frameRate?.let { if (it > 0f) emitFps(it) }
                 }
@@ -402,18 +546,18 @@ class ExoHolder(
             override fun onPlayerError(error: PlaybackException) {
                 send(mapOf("k" to "err", "m" to error.errorCodeName))
                 cancelRetry()
-                if (retries < 6 && lastUrl != null && !released && wantPlay && !ExoPlugin.appPaused) {
-                    retries++
-                    val r = Runnable {
-                        retryRun = null
-                        if (!released && wantPlay && !ExoPlugin.appPaused) {
-                            p.prepare()
-                            p.playWhenReady = true
-                        }
-                    }
-                    retryRun = r
-                    h.postDelayed(r, 1500)
+                if (released || !wantPlay || ExoPlugin.appPaused || lastUrl == null) return
+                if (live && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    val now = SystemClock.elapsedRealtime()
+                    lastReconnectAt = now
+                    lastProgressAt = now
+                    bufferingSince = now
+                    p.seekToDefaultPosition()
+                    p.prepare()
+                    p.playWhenReady = true
+                    return
                 }
+                scheduleRetry(extractHttpCode(error.cause))
             }
         })
         h.postDelayed(tick, 300)
@@ -508,6 +652,12 @@ class ExoHolder(
         lastUrl = url
         retries = 0
         wantPlay = play
+        val now = SystemClock.elapsedRealtime()
+        lastPosMs = -1L
+        lastFrameAt = 0L
+        lastReconnectAt = 0L
+        lastProgressAt = now
+        bufferingSince = if (play) now else 0L
         val shouldPlay = play && !ExoPlugin.appPaused
         if (shouldPlay) ExoPlugin.pauseOthers(id)
         p.setMediaItem(MediaItem.fromUri(url), if (startMs > 0) startMs else C.TIME_UNSET)
@@ -517,6 +667,10 @@ class ExoHolder(
     fun play() {
         if (released) return
         wantPlay = true
+        val now = SystemClock.elapsedRealtime()
+        lastProgressAt = now
+        bufferingSince = 0L
+        if (lastFrameAt > 0L) lastFrameAt = now
         if (ExoPlugin.appPaused) return
         ExoPlugin.pauseOthers(id)
         if (p.playbackState == Player.STATE_IDLE && lastUrl != null) {
@@ -528,6 +682,7 @@ class ExoHolder(
     fun pause() {
         wantPlay = false
         cancelRetry()
+        bufferingSince = 0L
         if (released) return
         p.playWhenReady = false
     }

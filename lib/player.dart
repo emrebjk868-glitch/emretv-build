@@ -198,7 +198,7 @@ class _PlayerState extends State<PlayerScreen> {
         if (UiX.tv) _liveTry = 0;
         lastPos = st.position;
       }
-      if (still >= 2) {
+      if (player is Player && still >= 2) {
         still = 0;
         if (UiX.tv && _liveTry >= 3) {
           t.cancel();
@@ -1019,7 +1019,7 @@ class _PlayerState extends State<PlayerScreen> {
     if (live) {
       try {
         await (player.platform as dynamic).setProperty('stream-lavf-o',
-            'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5');
+            'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=2');
       } catch (_) {}
     }
     if (closed || !mounted) return;
