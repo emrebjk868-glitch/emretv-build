@@ -1,3 +1,4 @@
+import 'extras.dart';
 part of 'main_tv.dart';
 
 // Canli TV: kanal listesi + kucuk canli onizleme + tam ekran (kanal degistirmeli)
@@ -722,11 +723,6 @@ class _TvLiveState extends State<TvLive> {
                 SizedBox(height: _s(c, 14)),
                 Builder(builder: (c) {
                   final (nm, tgs) = _cleanCh(it.name);
-                  String pFps = '';
-                  try {
-                    final f = (player.state as dynamic).fps;
-                    if (f is num && f > 0) pFps = '${f.round()} FPS';
-                  } catch (_) {}
                   return Column(children: [
                     Text(nm,
                         textAlign: TextAlign.center,
@@ -737,19 +733,30 @@ class _TvLiveState extends State<TvLive> {
                             fontSize: _s(c, 21),
                             fontWeight: FontWeight.w800)),
                     SizedBox(height: _s(c, 10)),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: _s(c, 6),
-                      runSpacing: _s(c, 6),
-                      children: [
-                        _chTag(c, '● CANLI', fs: 11.5),
-                        if ((cat?.name ?? '').isNotEmpty)
-                          _chTag(c, cat!.name, fs: 11.5),
-                        if (pFps.isNotEmpty)
-                          _chTag(c, pFps, fs: 11.5),
-                        for (final tg in tgs)
-                          _chTag(c, tg, fs: 11.5),
-                      ],
+                    StreamBuilder<double?>(
+                      stream: Extras.playerFpsStream(player),
+                      initialData: Extras.readPlayerFps(player),
+                      builder: (c, fsn) {
+                        final fv = fsn.data ?? Extras.readPlayerFps(player);
+                        if (fv != null) Extras.saveFps(it, fv);
+                        final pFps = (fv != null && fv >= 10)
+                            ? '${fv.round()} FPS'
+                            : Extras.fpsTag(it, const {});
+                        return Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: _s(c, 6),
+                          runSpacing: _s(c, 6),
+                          children: [
+                            _chTag(c, '● CANLI', fs: 11.5),
+                            if ((cat?.name ?? '').isNotEmpty)
+                              _chTag(c, cat!.name, fs: 11.5),
+                            if (pFps.isNotEmpty)
+                              _chTag(c, pFps, fs: 11.5),
+                            for (final tg in tgs)
+                              _chTag(c, tg, fs: 11.5),
+                          ],
+                        );
+                      },
                     ),
                     SizedBox(height: _s(c, 14)),
                     Container(
@@ -1300,22 +1307,23 @@ class _TvFullState extends State<_TvFull> {
                                                     widget.o.cat?.name ??
                                                         'Canlı TV',
                                                     ic: Icons.tv_rounded),
-                                                if (qTier.isNotEmpty)
-                                                  Builder(builder: (_) {
-                                                    String lf = '';
-                                                    try {
-                                                      final f = (widget.o.player.state as dynamic).fps;
-                                                      if (f is num && f > 0) lf = ' • ${f.round()} FPS';
-                                                    } catch (_) {}
-                                                    return _badge(context, '$qTier$lf',
-                                                        bg: const Color(
-                                                            0x2E38BDF8),
-                                                        bd: const Color(
-                                                            0x8038BDF8),
-                                                        fg: const Color(
-                                                            0xFFBAE6FD),
-                                                        ic: Icons.hd_rounded);
-                                                  }),
+                                                StreamBuilder<double?>(
+                                                  stream: Extras.playerFpsStream(widget.o.player),
+                                                  initialData: Extras.readPlayerFps(widget.o.player),
+                                                  builder: (_, fsn) {
+                                                    final fv = fsn.data ?? Extras.readPlayerFps(widget.o.player);
+                                                    final lf = (fv != null && fv >= 10) ? '${fv.round()} FPS' : '';
+                                                    if (qTier.isEmpty && lf.isEmpty) return const SizedBox.shrink();
+                                                    final lbl = qTier.isNotEmpty
+                                                        ? (lf.isNotEmpty ? '$qTier • $lf' : qTier)
+                                                        : lf;
+                                                    return _badge(context, lbl,
+                                                        bg: const Color(0x2E38BDF8),
+                                                        bd: const Color(0x8038BDF8),
+                                                        fg: const Color(0xFFBAE6FD),
+                                                        ic: qTier.isNotEmpty ? Icons.hd_rounded : Icons.speed_rounded);
+                                                  },
+                                                ),
                                                 if (qRaw.isNotEmpty)
                                                   _badge(context, qRaw),
                                               ]),

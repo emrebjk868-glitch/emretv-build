@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
+import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -23,7 +25,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -250,12 +255,23 @@ class ExoHolder(
                 .build(),
             true
         )
+        try { p.setVideoFrameMetadataListener(vfm) } catch (e: Exception) {}
+        p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?
+            ) {
+                if (format.frameRate > 0f) emitFps(format.frameRate)
+            }
+        })
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 send(mapOf("k" to "buf", "v" to (state == Player.STATE_BUFFERING)))
                 if (state == Player.STATE_READY) {
                     retries = 0
                     sendPos()
+                    p.videoFormat?.frameRate?.let { if (it > 0f) emitFps(it) }
                 }
                 if (state == Player.STATE_ENDED) send(mapOf("k" to "end"))
             }
@@ -263,6 +279,7 @@ class ExoHolder(
             override fun onRenderedFirstFrame() {
                 hasFirstFrame = true
                 for (pv in views) pv.setHasFrame(true)
+                p.videoFormat?.frameRate?.let { if (it > 0f) emitFps(it) }
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -288,14 +305,11 @@ class ExoHolder(
                     for (i in 0 until g.length) {
                         if (g.isTrackSelected(i)) {
                             val fr = g.getTrackFormat(i).frameRate
-                            if (fr > 0f) {
-                                videoFps = fr
-                                if (!live) ExoPlugin.afr(fr)
-                            }
+                            if (fr > 0f) videoFps = fr
                         }
                     }
                 }
-                if (videoFps > 0f) send(mapOf("k" to "fps", "v" to videoFps.toDouble()))
+                if (videoFps > 0f) emitFps(videoFps)
             }
 
             override fun onCues(cueGroup: CueGroup) {
@@ -370,6 +384,87 @@ class ExoHolder(
     }
 
     private var hasFirstFrame = false
+    @Volatile private var lastFps = 0f
+    @Volatile private var fpsGen = 0
+    private val vfm = object : VideoFrameMetadataListener {
+        private var localGen = -1
+        private var localLastPts = -1L
+        private val localDeltas = LongArray(16)
+        private var localCount = 0
+        private var localIdx = 0
+
+        override fun onVideoFrameAboutToBeRendered(
+            presentationTimeUs: Long,
+            releaseTimeNs: Long,
+            format: Format,
+            mediaFormat: MediaFormat?
+        ) {
+            if (released) return
+            try {
+                val g = fpsGen
+                if (g != localGen) {
+                    localGen = g
+                    localLastPts = -1L
+                    localCount = 0
+                    localIdx = 0
+                }
+                var f = format.frameRate
+                if (f <= 0f && mediaFormat != null && mediaFormat.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                    f = try {
+                        mediaFormat.getFloat(MediaFormat.KEY_FRAME_RATE)
+                    } catch (e: Exception) {
+                        try {
+                            mediaFormat.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
+                        } catch (e2: Exception) {
+                            0f
+                        }
+                    }
+                }
+                if (f >= 10f && f <= 125f) {
+                    if (lastFps <= 0f || Math.abs(f - lastFps) >= 0.4f) {
+                        val vf = f
+                        h.post { emitFps(vf) }
+                    }
+                    return
+                }
+                val prev = localLastPts
+                localLastPts = presentationTimeUs
+                if (prev >= 0L) {
+                    val d = presentationTimeUs - prev
+                    if (d in 7000L..100000L) {
+                        localDeltas[localIdx] = d
+                        localIdx = (localIdx + 1) % localDeltas.size
+                        if (localCount < localDeltas.size) localCount++
+                        if (localCount >= 12 && (lastFps <= 0f || localIdx == 0)) {
+                            val copy = localDeltas.copyOf(localCount)
+                            copy.sort()
+                            val med = copy[copy.size / 2]
+                            if (med > 0L) {
+                                val est = 1_000_000f / med.toFloat()
+                                h.post { emitFps(est) }
+                            }
+                        }
+                    } else if (d < 0L || d > 200000L) {
+                        localCount = 0
+                        localIdx = 0
+                    }
+                }
+            } catch (e: Exception) {}
+        }
+    }
+
+    private fun resetFps() {
+        lastFps = 0f
+        fpsGen++
+    }
+
+    private fun emitFps(raw: Float) {
+        if (released || raw.isNaN() || raw.isInfinite() || raw < 10f || raw > 125f) return
+        if (lastFps > 0f && Math.abs(raw - lastFps) < 0.4f) return
+        lastFps = raw
+        if (!live) ExoPlugin.afr(raw)
+        send(mapOf("k" to "fps", "v" to raw.toDouble()))
+    }
 
     fun attach(pv: ExoPlatformView) {
         views.add(pv)
@@ -406,6 +501,7 @@ class ExoHolder(
     fun open(url: String, startMs: Long, play: Boolean) {
         if (released) return
         hasFirstFrame = false
+        resetFps()
         for (pv in views) pv.setHasFrame(false)
         cancelRetry()
         lastUrl = url
@@ -484,6 +580,7 @@ class ExoHolder(
         h.removeCallbacksAndMessages(null)
         try { p.playWhenReady = false } catch (e: Exception) {}
         try { p.stop() } catch (e: Exception) {}
+        try { p.clearVideoFrameMetadataListener(vfm) } catch (e: Exception) {}
         try { p.clearVideoSurface() } catch (e: Exception) {}
         hasFirstFrame = false
         for (pv in views) pv.setHasFrame(false)

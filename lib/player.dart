@@ -1760,18 +1760,40 @@ class _TvBar extends StatelessWidget {
                                         bg: const Color(0x2EF59E0B),
                                         bd: const Color(0x80F59E0B),
                                         fg: const Color(0xFFFDE68A)),
-                                  if (res.isNotEmpty)
-                                    _pill(w, fps.isNotEmpty ? '$res • $fps' : res,
-                                        bg: const Color(0x2E38BDF8),
-                                        bd: const Color(0x8038BDF8),
-                                        fg: const Color(0xFFBAE6FD),
-                                        ic: Icons.hd_rounded),
-                                  if (res.isEmpty && fps.isNotEmpty)
-                                    _pill(w, fps,
-                                        bg: const Color(0x2E38BDF8),
-                                        bd: const Color(0x8038BDF8),
-                                        fg: const Color(0xFFBAE6FD),
-                                        ic: Icons.speed_rounded),
+                                  StreamBuilder<int?>(
+                                    stream: player.stream.height,
+                                    initialData: player.state.height,
+                                    builder: (_, hsn) => StreamBuilder<double?>(
+                                      stream: Extras.playerFpsStream(player),
+                                      initialData: Extras.readPlayerFps(player),
+                                      builder: (_, fsn) {
+                                        final hi = hsn.data ?? player.state.height ?? 0;
+                                        final rTag = hi >= 2000
+                                            ? '4K UHD'
+                                            : hi >= 1000
+                                                ? '1080p FHD'
+                                                : hi >= 700
+                                                    ? '720p HD'
+                                                    : '';
+                                        final fv = fsn.data ?? Extras.readPlayerFps(player);
+                                        if (fv != null) Extras.saveFps(item, fv);
+                                        final fTag = (fv != null && fv >= 10)
+                                            ? '${fv.round()} FPS'
+                                            : Extras.fpsTag(item, const {});
+                                        if (rTag.isEmpty && fTag.isEmpty) return const SizedBox.shrink();
+                                        return _pill(
+                                          w,
+                                          rTag.isNotEmpty
+                                              ? (fTag.isNotEmpty ? '$rTag • $fTag' : rTag)
+                                              : fTag,
+                                          bg: const Color(0x2E38BDF8),
+                                          bd: const Color(0x8038BDF8),
+                                          fg: const Color(0xFFBAE6FD),
+                                          ic: rTag.isNotEmpty ? Icons.hd_rounded : Icons.speed_rounded,
+                                        );
+                                      },
+                                    ),
+                                  ),
                                   if (speed != 1.0)
                                     _pill(w, '${speed}x',
                                         ic: Icons.speed_rounded),

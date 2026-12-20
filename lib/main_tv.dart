@@ -571,7 +571,7 @@ class _HeroInfo {
 }
 
 class _HeroMeta {
-  final String backdrop, plot, genre, year, duration, quality;
+  final String backdrop, plot, genre, year, duration, quality, fps;
   final double rating;
   const _HeroMeta({
     this.backdrop = '',
@@ -580,6 +580,7 @@ class _HeroMeta {
     this.year = '',
     this.duration = '',
     this.quality = '',
+    this.fps = '',
     this.rating = 0,
   });
 }
@@ -669,6 +670,7 @@ class _HeroMetaCache {
       year: y,
       duration: _fmtDur(m),
       quality: _findQuality(item, m),
+      fps: Extras.fpsTag(item, m),
       rating: _parseRating(item, m),
     );
     _map[item.key] = meta;
@@ -804,10 +806,12 @@ class _TvFeaturedRowState extends State<TvFeaturedRow> {
                   final q = (m != null && m.quality.isNotEmpty)
                       ? m.quality
                       : _findQuality(it, const {});
+                  final fps = (m != null && m.fps.isNotEmpty) ? m.fps : Extras.fpsTag(it, const {});
                   final subParts = <String>[
                     if (yr.isNotEmpty) yr,
                     if (m != null && m.genre.isNotEmpty) m.genre,
                     if (q.isNotEmpty) q,
+                    if (fps.isNotEmpty) fps,
                   ];
                   return SizedBox(
                     width: cw,
@@ -1179,7 +1183,7 @@ class _TvHeroState extends State<TvHero> {
                         TvTheme.p.bg.withAlpha(0xAA),
                         TvTheme.p.bg,
                       ],
-                      stops: const [0.68, 0.90, 1.0],
+                      stops: const [0.50, 0.76, 1.0],
                     ),
                   ),
                 ),
@@ -1236,13 +1240,24 @@ class _TvHeroState extends State<TvHero> {
                           border: const Color(0x88FFC857),
                           fg: const Color(0xFFFFD166),
                         ),
-                      if (qLabel.isNotEmpty)
-                        _pill(
-                          qLabel,
-                          bg: const Color(0x2E3B82F6),
-                          border: const Color(0x8860A5FA),
-                          fg: const Color(0xFF93C5FD),
-                        ),
+                      ValueListenableBuilder<int>(
+                        valueListenable: Extras.fpsTick,
+                        builder: (_, __, ___) {
+                          final fLab = Extras.fpsTag(item, const {}).isNotEmpty
+                              ? Extras.fpsTag(item, const {})
+                              : h.fps;
+                          if (qLabel.isEmpty && fLab.isEmpty) return const SizedBox.shrink();
+                          final txt = qLabel.isNotEmpty
+                              ? (fLab.isNotEmpty ? '$qLabel • $fLab' : qLabel)
+                              : fLab;
+                          return _pill(
+                            txt,
+                            bg: const Color(0x2E3B82F6),
+                            border: const Color(0x8860A5FA),
+                            fg: const Color(0xFF93C5FD),
+                          );
+                        },
+                      ),
                       if (h.genre.isNotEmpty) _pill(h.genre),
                       if (h.duration.isNotEmpty) _pill(h.duration),
                     ],
@@ -1354,11 +1369,26 @@ class _TvHomePageState extends State<TvHomePage> {
             final top = d.topM(movies);
             final newMovies = d.newM(movies);
             final newSeries = d.newS(series);
+            final rec = Store.recent().where((i) => i.kind != Kind.live).toList();
+            final rows = <Widget>[
+              if (rec.isNotEmpty)
+                TvWideRow('İzlemeye devam et', rec, d.x),
+              if (top.isNotEmpty)
+                TvFeaturedRow('Öne Çıkanlar', top, d.x,
+                    onAll: () => _tvAll(c, d, Kind.movie, 1)),
+              if (newMovies.isNotEmpty)
+                TvRow('Yeni Filmler', newMovies, d.x,
+                    onAll: () => _tvAll(c, d, Kind.movie, 0)),
+              if (newSeries.isNotEmpty)
+                TvRow('Yeni Diziler', newSeries, d.x,
+                    onAll: () => _tvAll(c, d, Kind.series, 0)),
+            ];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (top.isNotEmpty || newMovies.isNotEmpty)
                   Stack(
+                    clipBehavior: Clip.none,
                     children: [
                       TvHero(
                           (newMovies.isNotEmpty ? newMovies : top)
@@ -1367,34 +1397,19 @@ class _TvHomePageState extends State<TvHomePage> {
                               .toList(),
                           d.x,
                           onReload: _reload),
-                      if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
+                      if (rows.isNotEmpty)
                         Padding(
                           padding: EdgeInsets.only(top: _s(context, 385)),
-                          child: TvWideRow(
-                              'İzlemeye devam et',
-                              Store.recent()
-                                  .where((i) => i.kind != Kind.live)
-                                  .toList(),
-                              d.x),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: rows,
+                          ),
                         ),
                     ],
                   )
-                else if (Store.recent().where((i) => i.kind != Kind.live).isNotEmpty)
-                  TvWideRow(
-                      'İzlemeye devam et',
-                      Store.recent()
-                          .where((i) => i.kind != Kind.live)
-                          .toList(),
-                      d.x),
-                if (top.isNotEmpty)
-                  TvFeaturedRow('Öne Çıkanlar', top, d.x,
-                      onAll: () => _tvAll(c, d, Kind.movie, 1)),
-                if (newMovies.isNotEmpty)
-                  TvRow('Yeni Filmler', newMovies, d.x,
-                      onAll: () => _tvAll(c, d, Kind.movie, 0)),
-                if (newSeries.isNotEmpty)
-                  TvRow('Yeni Diziler', newSeries, d.x,
-                      onAll: () => _tvAll(c, d, Kind.series, 0)),
+                else
+                  ...rows,
               ],
             );
           },

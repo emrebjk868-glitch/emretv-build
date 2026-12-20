@@ -45,6 +45,104 @@ class Extras {
     return (p / d).clamp(0.0, 1.0).toDouble();
   }
 
+  static final ValueNotifier<int> fpsTick = ValueNotifier<int>(0);
+
+  static String _fmtFps(double v) =>
+      (v >= 10 && v <= 125) ? '${v.round()} FPS' : '';
+
+  static double? _parseFpsMap(Map<String, String> m) {
+    final srcs = [
+      m['avg_frame_rate'] ?? '',
+      m['r_frame_rate'] ?? '',
+      m['fps'] ?? '',
+      m['frame_rate'] ?? '',
+      m['video'] ?? '',
+      m['video_info'] ?? '',
+    ];
+    final reRate = RegExp(
+      r'''(?:avg_frame_rate|r_frame_rate)["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)(?:\s*/\s*(\d+(?:\.\d+)?))?''',
+      caseSensitive: false,
+    );
+    final rePlain = RegExp(
+      r'''(?:\bfps\b|frame_rate)["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)''',
+      caseSensitive: false,
+    );
+    for (final raw in srcs) {
+      if (raw.isEmpty) continue;
+      final df = RegExp(r'^(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)$').firstMatch(raw.trim());
+      if (df != null) {
+        final nv = double.tryParse(df.group(1)!) ?? 0;
+        final dv = double.tryParse(df.group(2)!) ?? 0;
+        if (dv > 0) {
+          final v = nv / dv;
+          if (v >= 10 && v <= 125) return v;
+        }
+      }
+      final dn = double.tryParse(raw.trim());
+      if (dn != null && dn >= 10 && dn <= 125) return dn;
+      for (final mt in reRate.allMatches(raw)) {
+        final nv = double.tryParse(mt.group(1)!) ?? 0;
+        final ds = mt.group(2);
+        final dv = ds == null ? 1.0 : (double.tryParse(ds) ?? 0);
+        if (dv > 0) {
+          final v = nv / dv;
+          if (v >= 10 && v <= 125) return v;
+        }
+      }
+      for (final mt in rePlain.allMatches(raw)) {
+        final v = double.tryParse(mt.group(1)!) ?? 0;
+        if (v >= 10 && v <= 125) return v;
+      }
+    }
+    return null;
+  }
+
+  static final RegExp _reFpsName = RegExp(
+    r'\b(23\.976|24|25|29\.97|30|48|50|59\.94|60|120)\s*fps\b',
+    caseSensitive: false,
+  );
+
+  static void saveFps(Item i, double? fps) {
+    if (fps == null || fps < 10 || fps > 125) return;
+    final r = fps.round();
+    final key = 'fps_${i.key}';
+    if (Store.prefs.getInt(key) == r) return;
+    Store.prefs.setInt(key, r);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      fpsTick.value++;
+    });
+  }
+
+  static String fpsTag(Item i, [Map<String, String> m = const {}]) {
+    final saved = Store.prefs.getInt('fps_${i.key}') ?? 0;
+    if (saved >= 10 && saved <= 125) return '$saved FPS';
+    final fromMap = _parseFpsMap(m);
+    if (fromMap != null) return _fmtFps(fromMap);
+    final hay = '${i.name} ${i.title} ${m['name'] ?? ''}';
+    final mt = _reFpsName.firstMatch(hay);
+    if (mt != null) {
+      final v = double.tryParse(mt.group(1)!) ?? 0;
+      if (v >= 10 && v <= 125) return _fmtFps(v);
+    }
+    return '';
+  }
+
+  static double? readPlayerFps(dynamic player) {
+    try {
+      final f = (player.state as dynamic).fps;
+      if (f is num && f >= 10 && f <= 125) return f.toDouble();
+    } catch (_) {}
+    return null;
+  }
+
+  static Stream<double?> playerFpsStream(dynamic player) {
+    try {
+      final s = (player.stream as dynamic).fps;
+      if (s is Stream<double?>) return s;
+    } catch (_) {}
+    return const Stream<double?>.empty();
+  }
+
   static Widget overlay(Item i) {
     final b = badges(i);
     final pr = progress(i);

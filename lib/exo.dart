@@ -217,6 +217,8 @@ class ExoPlayer {
     state.position = Duration.zero;
     state.playing = play;
     _add(stream._completed, false);
+    state.fps = null;
+    _add(stream._fps, null);
     _embCue = '';
     _ext = const [];
     _extTimer?.cancel();

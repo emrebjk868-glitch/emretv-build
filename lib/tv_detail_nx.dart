@@ -615,6 +615,18 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                     ),
                   for (final g in genres) _glassChip(g, s, p),
                   for (final b in badges) _glassChip(b, s, p, highlight: true),
+                  ValueListenableBuilder<int>(
+                    valueListenable: Extras.fpsTick,
+                    builder: (_, __, ___) {
+                      var fb = Extras.fpsTag(i, m);
+                      if (fb.isEmpty && widget.series) {
+                        final ep = _resumeEp();
+                        if (ep != null) fb = Extras.fpsTag(ep, const {});
+                      }
+                      if (fb.isEmpty) return const SizedBox.shrink();
+                      return _glassChip(fb, s, p, highlight: true);
+                    },
+                  ),
                 ],
               ),
 
