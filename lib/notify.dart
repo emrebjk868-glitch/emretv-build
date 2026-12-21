@@ -219,7 +219,8 @@ class Notifier {
       final sc = p.getInt('bg_last_series') ?? 0;
       final src = p.getString('bg_acc_src') ?? '?';
       final err = p.getString('bg_last_err');
-      final base = 'Son arka plan: $last ($runs kez, $sc dizi, $src)';
+      final cnt = p.getInt('bg_last_cnt') ?? 0;
+      final base = 'Son arka plan: $last ($runs kez, $sc dizi, $cnt yeni, $src)';
       return (err != null && err.isNotEmpty) ? '$base • Hata: $err' : base;
     } catch (_) {
       return 'Arka plan durumu okunamadı.';

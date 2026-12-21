@@ -48,6 +48,21 @@ class _PlayerState extends State<PlayerScreen> {
   bool _dragRight = false, _dragActive = false, _dragReady = false;
   String? _dragLabel;
   Timer? _dragHideT;
+  Animation<double>? _routeAnim;
+  AnimationStatusListener? _routeL;
+  void _hookRoutePop() {
+    if (UiX.tv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final a = ModalRoute.of(context)?.animation;
+      if (a == null) return;
+      _routeAnim = a;
+      _routeL = (s) {
+        if (s == AnimationStatus.reverse && !_handoff) _restorePortrait();
+      };
+      a.addStatusListener(_routeL!);
+    });
+  }
   void _restorePortrait() {
     if (UiX.tv) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1012,6 +1027,7 @@ class _PlayerState extends State<PlayerScreen> {
       DeviceOrientation.landscapeRight
     ]);
     HardwareKeyboard.instance.addHandler(_tvKey);
+    _hookRoutePop();
     tvReg(player);
     if (UiX.tv) { final savedFit = Store.prefs.getInt(_fitKey); if (savedFit != null) fit = savedFit.clamp(0, fits.length - 1).toInt(); } else { fit = (Store.prefs.getInt('fit') ?? 1).clamp(0, fits.length - 1).toInt(); }
     watchQuality();
@@ -1111,6 +1127,9 @@ class _PlayerState extends State<PlayerScreen> {
     _tvScaleSub?.cancel();
     _tv4kSub?.cancel();
     qualityTimer?.cancel();
+    try {
+      if (_routeL != null) _routeAnim?.removeStatusListener(_routeL!);
+    } catch (_) {}
     HardwareKeyboard.instance.removeHandler(_tvKey);
     _liveDog?.cancel();
     sleepTimer?.cancel();
