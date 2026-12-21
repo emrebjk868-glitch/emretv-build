@@ -1026,6 +1026,7 @@ class _PlayerState extends State<PlayerScreen> {
         }
       });
       if (!UiX.tv) _pipCh.invokeMethod('arm', true).catchError((_) {});
+      if (!UiX.tv) const MethodChannel('emretv/sys').invokeMethod('setKeepOn', true).catchError((_) {});
     } catch (_) {}
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([
@@ -1118,6 +1119,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    try { if (!UiX.tv) const MethodChannel('emretv/sys').invokeMethod('setKeepOn', false).catchError((_) {}); } catch (_) {}
     _hudHideTimer?.cancel();
     _seekHoldTimer?.cancel();
     _seekAccT?.cancel();
