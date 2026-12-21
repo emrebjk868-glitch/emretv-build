@@ -139,7 +139,7 @@ class ExoPlayer {
   late final Future<void> _ready;
 
   Future<void> _boot() async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
     if (_disposed) return;
     try {
       await _ch.invokeMethod('create', {
@@ -415,26 +415,42 @@ class _ExoViewState extends State<ExoView> {
     }
   }
 
+  bool _animDone = false;
+  bool _readyDone = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_armed) return;
     _armed = true;
+    // PlatformView, hem sayfa gecisi/donusu bitince hem de native Exo hazir olunca kurulur.
+    (widget.player as ExoPlayer)._ready.then((_) {
+      _readyDone = true;
+      _tryMount();
+    });
     final anim = ModalRoute.of(context)?.animation;
     if (anim == null || anim.status == AnimationStatus.completed) {
-      _pv = _buildSurface(widget.player as ExoPlayer);
-      return;
+      _animDone = true;
+    } else {
+      _anim = anim;
+      anim.addStatusListener(_onAnim);
     }
-    _anim = anim;
-    anim.addStatusListener(_onAnim);
-    _fallback = Timer(const Duration(milliseconds: 700), _mount);
+    _fallback = Timer(const Duration(milliseconds: 2000), () {
+      _animDone = true;
+      _readyDone = true;
+      _tryMount();
+    });
   }
 
   void _onAnim(AnimationStatus s) {
-    if (s == AnimationStatus.completed) _mount();
+    if (s == AnimationStatus.completed) {
+      _animDone = true;
+      _tryMount();
+    }
   }
 
-  void _mount() {
+  void _tryMount() {
+    if (!_animDone || !_readyDone) return;
     _fallback?.cancel();
     _fallback = null;
     _anim?.removeStatusListener(_onAnim);
