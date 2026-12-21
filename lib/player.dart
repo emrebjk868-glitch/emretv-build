@@ -43,6 +43,7 @@ class _PlayerState extends State<PlayerScreen> {
   static const _pipCh = MethodChannel('emretv/pip');
   bool _inPip = false;
   bool _mobLocked = false;
+  bool _logoDone = false;
   static const _sysCh = MethodChannel('emretv/sys');
   double _dragVal = 0.0, _dragStartVal = 0.0, _dragStartY = 0.0;
   bool _dragRight = false, _dragActive = false, _dragReady = false;
@@ -1290,7 +1291,7 @@ class _PlayerState extends State<PlayerScreen> {
             },
             child: Stack(
           children: [
-            Positioned.fill(
+            Positioned.fill(key: const ValueKey('pl_video'), 
               child: player is! Player
                   ? ExoView(
                       player: player,
@@ -1303,15 +1304,15 @@ class _PlayerState extends State<PlayerScreen> {
                 subtitleViewConfiguration: SubStyle.cfg(UiX.tv),
                 controls: (UiX.tv || _inPip) ? NoVideoControls : AdaptiveVideoControls,
               ),
-            ), if (!UiX.tv && !_inPip && !_mobLocked && player is! Player) Positioned.fill(child: LayoutBuilder(builder: (ctx, box) => GestureDetector( behavior: HitTestBehavior.translucent, onVerticalDragStart: (d) => _vDragStart(d, box.maxWidth), onVerticalDragUpdate: (d) => _vDragUpdate(d, box.maxHeight), onVerticalDragEnd: (_) => _vDragEnd(), onVerticalDragCancel: _vDragEnd))), if (_dragLabel != null && !_inPip) Positioned.fill(child: IgnorePointer(child: Align(alignment: const Alignment(0, -0.25), child: Container( width: 170, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, children: [ Row(mainAxisAlignment: MainAxisAlignment.center, children: [ Icon(_dragRight ? (_dragVal <= 0.005 ? Icons.volume_off_rounded : Icons.volume_up_rounded) : Icons.brightness_6_rounded, color: Colors.white, size: 20), const SizedBox(width: 8), Text(_dragRight ? 'Ses $_dragLabel' : 'Parlaklık $_dragLabel', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)), ]), const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: _dragVal.clamp(0.0, 1.0), minHeight: 4, backgroundColor: Colors.white24, valueColor: AlwaysStoppedAnimation<Color>(TvTheme.p.accent))), ]))))),
-            if (!live) Positioned.fill( child: TitleLogoLoading(
+            ), if (!UiX.tv && !_inPip && !_mobLocked && player is! Player) Positioned.fill(key: const ValueKey('pl_drag_det'), child: LayoutBuilder(builder: (ctx, box) => GestureDetector( behavior: HitTestBehavior.translucent, onVerticalDragStart: (d) => _vDragStart(d, box.maxWidth), onVerticalDragUpdate: (d) => _vDragUpdate(d, box.maxHeight), onVerticalDragEnd: (_) => _vDragEnd(), onVerticalDragCancel: _vDragEnd))),
+            if (!live && !_logoDone) Positioned.fill(key: const ValueKey('pl_title_logo'),  child: TitleLogoLoading(
                       player: player,
                       title: widget.seriesTitle ?? widget.item.title,
                       series: widget.item.kind == Kind.series,
                       dubbed: RegExp(r'dublaj', caseSensitive: false)
                           .hasMatch(widget.item.name),
-                      onBack: () => Navigator.pop(context))),
-            Positioned(
+                      onBack: () => Navigator.pop(context), onDone: () { if (mounted && !_logoDone) setState(() => _logoDone = true); })),
+            Positioned(key: const ValueKey('pl_quality'), 
               left: 16,
               top: 64,
               child: IgnorePointer(
@@ -1336,7 +1337,7 @@ class _PlayerState extends State<PlayerScreen> {
                 ),
               ),
             ),
-            Positioned.fill(
+            Positioned.fill(key: const ValueKey('pl_hud'), 
                 child: IgnorePointer(
                     ignoring: !_showControls || _inPip || _mobLocked,
                     child: AnimatedOpacity(
@@ -1373,7 +1374,7 @@ class _PlayerState extends State<PlayerScreen> {
                           ],
                         ])))),
             if (!UiX.tv && !_inPip && _mobLocked)
-              Positioned(
+              Positioned(key: const ValueKey('pl_unlock_btn'), 
                 top: 0,
                 right: 0,
                 child: SafeArea(
@@ -1411,7 +1412,7 @@ class _PlayerState extends State<PlayerScreen> {
                 ),
               ),
             if (_tapMsg != null)
-              Positioned.fill(
+              Positioned.fill(key: const ValueKey('pl_tap_msg'), 
                   child: IgnorePointer(
                       child: Align(
                           alignment: _tapRight
@@ -1439,7 +1440,7 @@ class _PlayerState extends State<PlayerScreen> {
                                             fontSize: 16)),
                                   ]))))),
             if (!live && introShow && nextIn == null)
-              Positioned(
+              Positioned(key: const ValueKey('pl_intro_btn'), 
                   right: 20,
                   bottom: _showControls ? 130 : 28,
                   child: lampBtn(onPressed: () {
@@ -1447,7 +1448,7 @@ class _PlayerState extends State<PlayerScreen> {
                         setState(() => introShow = false);
                       }, label: Text(introInfo != null ? 'İntroyu atla (OK)' : 'Jeneriği geç (OK)'))),
             if (nextIn != null)
-              Positioned(
+              Positioned(key: const ValueKey('pl_next_pill'), 
                   right: 20,
                   bottom: _showControls ? 130 : 28,
                   child: PopScope(
@@ -1461,6 +1462,7 @@ class _PlayerState extends State<PlayerScreen> {
                               onPressed: cancelNext, child: const Text('İptal')),
                         _nextPill(),
                       ]))),
+            if (_dragLabel != null && !_inPip) Positioned.fill(key: const ValueKey('pl_drag_hud'), child: IgnorePointer(child: Align(alignment: const Alignment(0, -0.25), child: Container( width: 170, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, children: [ Row(mainAxisAlignment: MainAxisAlignment.center, children: [ Icon(_dragRight ? (_dragVal <= 0.005 ? Icons.volume_off_rounded : Icons.volume_up_rounded) : Icons.brightness_6_rounded, color: Colors.white, size: 20), const SizedBox(width: 8), Text(_dragRight ? 'Ses $_dragLabel' : 'Parlaklık $_dragLabel', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)), ]), const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: _dragVal.clamp(0.0, 1.0), minHeight: 4, backgroundColor: Colors.white24, valueColor: AlwaysStoppedAnimation<Color>(TvTheme.p.accent))), ]))))),
           ],
         ),
       )),

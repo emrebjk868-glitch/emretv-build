@@ -12,12 +12,14 @@ class TitleLogoLoading extends StatefulWidget {
   final bool series;
   final bool dubbed;
   final VoidCallback onBack;
+  final VoidCallback? onDone;
   const TitleLogoLoading(
       {required this.player,
       required this.title,
       required this.series,
       required this.dubbed,
       required this.onBack,
+      this.onDone,
       super.key});
   @override
   State<TitleLogoLoading> createState() => _TitleLogoLoadingState();
@@ -106,7 +108,10 @@ class _TitleLogoLoadingState extends State<TitleLogoLoading>
       _tick = null;
       setState(() => _fading = true);
       _goneT = Timer(const Duration(milliseconds: 500), () {
-        if (mounted) setState(() => _gone = true);
+        if (mounted) {
+          setState(() => _gone = true);
+          widget.onDone?.call();
+        }
       });
     }
   }
