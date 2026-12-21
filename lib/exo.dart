@@ -66,6 +66,24 @@ class ExoStreams {
   }
 }
 
+class _MetricsProbe with WidgetsBindingObserver {
+  bool changed = false;
+  Completer<void>? _c;
+
+  @override
+  void didChangeMetrics() {
+    changed = true;
+    final c = _c;
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
+  Future<void> waitChange(Duration max) {
+    if (changed) return Future<void>.value();
+    final c = _c = Completer<void>();
+    return c.future.timeout(max, onTimeout: () {});
+  }
+}
+
 class _Cue {
   final int st, en;
   final String t;
@@ -139,7 +157,19 @@ class ExoPlayer {
   late final Future<void> _ready;
 
   Future<void> _boot() async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    // Yatay donus varsa ilk karenin cizilmesini engellememek icin bekle; yoksa hizli basla.
+    final b = WidgetsBinding.instance;
+    final probe = _MetricsProbe();
+    b.addObserver(probe);
+    try {
+      await probe.waitChange(const Duration(milliseconds: 300));
+      if (probe.changed) {
+        await b.endOfFrame;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    } finally {
+      b.removeObserver(probe);
+    }
     if (_disposed) return;
     try {
       await _ch.invokeMethod('create', {
