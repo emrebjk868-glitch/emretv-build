@@ -110,7 +110,9 @@ for _n, _kts in (('build.gradle', 0), ('build.gradle.kts', 1)):
             print('SABIT_IMZA ok', _n)
 KT_SRC = 'package PKG\n\nimport android.annotation.SuppressLint\nimport android.content.res.Configuration\nimport android.app.PictureInPictureParams\nimport android.os.Build\nimport android.util.Rational\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\n\n@SuppressLint("NewApi", "Override")\nclass MainActivity : FlutterActivity() {\n    private var pipOk = false\n    private var ch: MethodChannel? = null\n\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n        super.configureFlutterEngine(flutterEngine)\n        val c = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emretv/pip")\n        ch = c\n        c.setMethodCallHandler { call, result ->\n            when (call.method) {\n                "arm" -> {\n                    pipOk = (call.arguments as? Boolean) ?: false\n                    result.success(null)\n                }\n                "enter" -> {\n                    enterPip()\n                    result.success(null)\n                }\n                else -> result.notImplemented()\n            }\n        }\n    }\n\n    private fun enterPip() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            try {\n                val p = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()\n                enterPictureInPictureMode(p)\n            } catch (e: Exception) {\n            }\n        }\n    }\n\n    override fun onUserLeaveHint() {\n        super.onUserLeaveHint()\n        if (pipOk) enterPip()\n    }\n\n    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {\n        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n        ch?.invokeMethod("pip", isInPictureInPictureMode)\n    }\n}\n'
 
-# PIP_YAMA: mobil build icin kucuk pencere (resim icinde resim)
+KT_EXO_PIP_SRC = 'package PKG\n\nimport android.annotation.SuppressLint\nimport android.app.PictureInPictureParams\nimport android.content.res.Configuration\nimport android.os.Build\nimport android.util.Rational\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\n\n@SuppressLint("NewApi", "Override")\nclass MainActivity : FlutterActivity() {\n    private var pipOk = false\n    private var ch: MethodChannel? = null\n\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n        super.configureFlutterEngine(flutterEngine)\n        ExoPlugin.register(flutterEngine, applicationContext, this)\n        val c = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emretv/pip")\n        ch = c\n        c.setMethodCallHandler { call, result ->\n            when (call.method) {\n                "arm" -> {\n                    pipOk = (call.arguments as? Boolean) ?: false\n                    result.success(null)\n                }\n                "enter" -> {\n                    enterPip()\n                    result.success(null)\n                }\n                else -> result.notImplemented()\n            }\n        }\n    }\n\n    override fun onStart() {\n        ExoPlugin.onForeground()\n        super.onStart()\n    }\n\n    override fun onStop() {\n        if (!(Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode)) {\n            ExoPlugin.pauseAll()\n        }\n        super.onStop()\n    }\n\n    override fun onDestroy() {\n        if (!isChangingConfigurations) {\n            ExoPlugin.releaseFor(this)\n        }\n        super.onDestroy()\n    }\n\n    private fun enterPip() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n            try {\n                val p = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()\n                enterPictureInPictureMode(p)\n            } catch (e: Exception) {\n            }\n        }\n    }\n\n    override fun onUserLeaveHint() {\n        super.onUserLeaveHint()\n        if (pipOk) enterPip()\n    }\n\n    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {\n        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n        ch?.invokeMethod("pip", isInPictureInPictureMode)\n    }\n}\n'
+
+# PIP_YAMA: mobil build icin kucuk pencere (PiP) + yerel ExoPlayer (Media3)
 import re as _re, pathlib as _pl2, os as _os2
 if _os2.environ.get('TV') != '1':
     _m = _pl2.Path('android/app/src/main/AndroidManifest.xml')
@@ -120,10 +122,26 @@ if _os2.environ.get('TV') != '1':
             _t = _re.sub(r'<activity\s', '<activity android:supportsPictureInPicture="true" android:resizeableActivity="true" ', _t, count=1)
             _m.write_text(_t)
             print('PIP manifest ok')
+    _ex = _pl2.Path('tools/exo')
+    if _ex.exists():
+        _gs = g.read_text()
+        if 'media3-exoplayer:' not in _gs:
+            _v = '1.4.1'
+            if kts:
+                _gs += '\ndependencies {\n    implementation("androidx.media3:media3-exoplayer:%s")\n    implementation("androidx.media3:media3-exoplayer-hls:%s")\n}\n' % (_v, _v)
+            else:
+                _gs += "\ndependencies {\n    implementation 'androidx.media3:media3-exoplayer:%s'\n    implementation 'androidx.media3:media3-exoplayer-hls:%s'\n}\n" % (_v, _v)
+            g.write_text(_gs)
+            print('EXO mobil deps ok', g)
     _ks = list(_pl2.Path('android/app/src/main').rglob('MainActivity.*'))
     for _k in _ks:
         if _k.suffix == '.kt':
             _pk = _re.search(r'package\s+([\w.]+)', _k.read_text())
             if _pk:
-                _k.write_text(KT_SRC.replace('PKG', _pk.group(1)))
-                print('PIP MainActivity ok', _k)
+                if _ex.exists():
+                    (_k.parent / 'ExoPlugin.kt').write_text((_ex / 'ExoPlugin.kt').read_text().replace('PKG', _pk.group(1)))
+                    _k.write_text(KT_EXO_PIP_SRC.replace('PKG', _pk.group(1)))
+                    print('EXO+PIP MainActivity ok', _k)
+                else:
+                    _k.write_text(KT_SRC.replace('PKG', _pk.group(1)))
+                    print('PIP MainActivity ok', _k)

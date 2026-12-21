@@ -42,6 +42,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerState extends State<PlayerScreen> {
   static const _pipCh = MethodChannel('emretv/pip');
   bool _inPip = false;
+  bool _mobLocked = false;
   static bool _handoff = false;
   double speed = 1.0;
   bool introShow = false;
@@ -195,12 +196,12 @@ class _PlayerState extends State<PlayerScreen> {
         still++;
       } else {
         still = 0;
-        if (UiX.tv) _liveTry = 0;
+        _liveTry = 0;
         lastPos = st.position;
       }
       if (player is Player && still >= 2) {
         still = 0;
-        if (UiX.tv && _liveTry >= 3) {
+        if (_liveTry >= (UiX.tv ? 3 : 5)) {
           t.cancel();
           say('Yayın bağlanamadı');
           return;
@@ -331,7 +332,7 @@ class _PlayerState extends State<PlayerScreen> {
     });
   }
 
-  late final dynamic player = (UiX.tv && exoOn())
+  late final dynamic player = exoOn()
       ? ExoPlayer(live: live)
       : Player(
           configuration: PlayerConfiguration(
@@ -484,13 +485,14 @@ class _PlayerState extends State<PlayerScreen> {
     '4:3', '16:9', '2.35', 'no',
   ];
   int fit = (Store.prefs.getInt('fit') ?? 1)
-      .clamp(0, UiX.tv ? fits.length - 1 : 2)
+      .clamp(0, fits.length - 1)
       .toInt();
   int pic = tvPicGet();
 
   int mobPic = (Store.prefs.getInt('mob_pic') ?? -1).clamp(-1, 3).toInt();
 
   Future<void> _mobPicApply() async {
+    if (player is! Player) return;
     try {
       final dynamic p = player.platform;
       if (p == null) return;
@@ -637,17 +639,19 @@ class _PlayerState extends State<PlayerScreen> {
               ]
             : live
             ? const [
-                ['hwdec', 'mediacodec'],
-                ['profile', 'gpu-hq'],
+                ['hwdec', 'mediacodec,mediacodec-copy'],
+                ['profile', 'fast'],
                 ['scale', 'spline36'],
-                ['cscale', 'spline36'],
-                ['dscale', 'catmull_rom'],
-                ['deband', 'yes'],
+                ['cscale', 'bilinear'],
+                ['dscale', 'mitchell'],
+                ['deband', 'no'],
                 ['interpolation', 'no'],
                 ['video-sync', 'audio'],
                 ['cache', 'yes'],
-                ['demuxer-max-bytes', '32MiB'],
-                ['demuxer-readahead-secs', '5'],
+                ['demuxer-max-bytes', '64MiB'],
+                ['demuxer-readahead-secs', '12'],
+                ['framedrop', 'vo'],
+                ['network-timeout', '10'],
               ]
             : const [
                 ['hwdec', 'auto-safe'],
@@ -661,7 +665,7 @@ class _PlayerState extends State<PlayerScreen> {
                 ['cache', 'yes'],
                 ['demuxer-max-bytes', '96MiB'],
                 ['demuxer-readahead-secs', '20'],
-                ['network-timeout', '20'],
+                ['network-timeout', '12'],
               ];
         for (final kv in props) {
           try {
@@ -822,7 +826,7 @@ class _PlayerState extends State<PlayerScreen> {
   }
 
   void _setFit(int idx, {bool applyAll = false}) {
-    final maxIdx = UiX.tv ? fits.length - 1 : 2;
+    final maxIdx = fits.length - 1;
     setState(() => fit = idx.clamp(0, maxIdx).toInt());
     _applyFit();
     if (applyAll) {
@@ -842,7 +846,7 @@ class _PlayerState extends State<PlayerScreen> {
   }
 
   void _fitMenu() {
-    final maxCount = UiX.tv ? fits.length : 3;
+    final maxCount = fits.length;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -881,8 +885,18 @@ class _PlayerState extends State<PlayerScreen> {
   }
 
   void nextFit() {
-    final maxCount = UiX.tv ? fits.length : 3;
+    final maxCount = fits.length;
     _setFit((fit + 1) % maxCount);
+  }
+
+  void _mobSeek(int sec) {
+    if (live) return;
+    final dur = player.state.duration;
+    var t = player.state.position + Duration(seconds: sec);
+    if (t < Duration.zero) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    player.seek(t);
+    _armHudAutoHide();
   }
 
   void persist() {
@@ -997,7 +1011,7 @@ class _PlayerState extends State<PlayerScreen> {
     tvReg(player);
     final savedFit = Store.prefs.getInt(_fitKey);
     if (savedFit != null) {
-      fit = savedFit.clamp(0, UiX.tv ? fits.length - 1 : 2).toInt();
+      fit = savedFit.clamp(0, fits.length - 1).toInt();
     }
     watchQuality();
     start();
@@ -1010,7 +1024,7 @@ class _PlayerState extends State<PlayerScreen> {
     _resumeSec = saved;
     await _tunePlayerQuality();
     var tvStart = false;
-    if (UiX.tv && saved > 10) {
+    if ((UiX.tv || player is ExoPlayer) && saved > 10) {
       try {
         await (player.platform as dynamic).setProperty('start', '$saved');
         tvStart = true;
@@ -1222,8 +1236,9 @@ class _PlayerState extends State<PlayerScreen> {
       if (!UiX.tv) {
         _tv4k();
         _mobPicApply();
-        if (live) {
+        if (live && player is Player) {
           Future.delayed(const Duration(seconds: 20), () async {
+            if (closed || !mounted) return;
             if ((player.state.height ?? 0) >= 1500) return;
             try {
               final dynamic pp = player.platform;
@@ -1252,6 +1267,7 @@ class _PlayerState extends State<PlayerScreen> {
         child: Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (e) {
+              if (_mobLocked) return;
               _armHudAutoHide();
               if (UiX.mobile) _tapWatch(e);
             },
@@ -1305,25 +1321,78 @@ class _PlayerState extends State<PlayerScreen> {
             ),
             Positioned.fill(
                 child: IgnorePointer(
-                    ignoring: !_showControls,
+                    ignoring: !_showControls || _inPip || _mobLocked,
                     child: AnimatedOpacity(
-                        opacity: _showControls ? 1 : 0,
-                        duration: const Duration(milliseconds: 650),
+                        opacity: (_showControls && !_inPip && !_mobLocked) ? 1 : 0,
+                        duration: const Duration(milliseconds: 300),
                         child: Stack(children: [
                           if (UiX.tv)
                             _TvBar(player: player, live: live, item: widget.item, seriesTitle: widget.seriesTitle, seekAcc: _seekAcc, speed: speed)
-                          else
-                          _TvHudOverlay(
-                            player: player,
-                            live: live,
-                            onToggleFit: nextFit,
-                            onTracks: tracks,
-                            onSleep: sleepMenu,
-                            onSpeed: speedMenu,
-                            onSkip: skipIntro,
-                            speed: speed,
-                          ),
+                          else ...[
+                            if (player is! Player)
+                              _MobTopBar(
+                                player: player,
+                                item: widget.item,
+                                seriesTitle: widget.seriesTitle,
+                                live: live,
+                                onBack: () => Navigator.maybePop(context),
+                                onPip: () {
+                                  _pipCh.invokeMethod('enter').catchError((_) {});
+                                },
+                                onLock: () => setState(() => _mobLocked = true),
+                              ),
+                            _TvHudOverlay(
+                              player: player,
+                              live: live,
+                              onToggleFit: _fitMenu,
+                              onTracks: tracks,
+                              onSleep: sleepMenu,
+                              onSpeed: speedMenu,
+                              onSkip: skipIntro,
+                              onSeekBack: live ? null : () => _mobSeek(-10),
+                              onSeekFwd: live ? null : () => _mobSeek(10),
+                              speed: speed,
+                            ),
+                          ],
                         ])))),
+            if (!UiX.tv && !_inPip && _mobLocked)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Material(
+                      color: Colors.black54,
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: Colors.white24),
+                      ),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () {
+                          setState(() => _mobLocked = false);
+                          _armHudAutoHide();
+                        },
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_open_rounded, color: Colors.white, size: 18),
+                              SizedBox(width: 6),
+                              Text('Kilidi aç',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_tapMsg != null)
               Positioned.fill(
                   child: IgnorePointer(
@@ -1388,10 +1457,13 @@ class _TvHudOverlay extends StatelessWidget {
   final VoidCallback onToggleFit;
   final VoidCallback onTracks;
   final VoidCallback onSleep, onSpeed, onSkip;
+  final VoidCallback? onSeekBack, onSeekFwd;
   final double speed;
   const _TvHudOverlay({
     required this.onSpeed,
     required this.onSkip,
+    this.onSeekBack,
+    this.onSeekFwd,
     required this.speed,
     required this.player,
     required this.live,
@@ -1443,7 +1515,9 @@ class _TvHudOverlay extends StatelessWidget {
                             : pos.inMilliseconds,
                       )
                       .toDouble();
-                  return Container(
+                  return SafeArea(
+                    top: false,
+                    child: return Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 8),
                     decoration: BoxDecoration(
@@ -1479,6 +1553,14 @@ class _TvHudOverlay extends StatelessWidget {
                           ),
                         Row(
                           children: [
+                            if (!live && onSeekBack != null)
+                              IconButton(
+                                tooltip: '10 sn geri',
+                                iconSize: 24,
+                                color: Colors.white,
+                                icon: const Icon(Icons.replay_10_rounded),
+                                onPressed: onSeekBack,
+                              ),
                             IconButton(
                               tooltip: playing ? 'Duraklat' : 'Oynat',
                               iconSize: 30,
@@ -1488,6 +1570,14 @@ class _TvHudOverlay extends StatelessWidget {
                                   : Icons.play_circle_filled),
                               onPressed: () => player.playOrPause(),
                             ),
+                            if (!live && onSeekFwd != null)
+                              IconButton(
+                                tooltip: '10 sn ileri',
+                                iconSize: 24,
+                                color: Colors.white,
+                                icon: const Icon(Icons.forward_10_rounded),
+                                onPressed: onSeekFwd,
+                              ),
                             const SizedBox(width: 6),
                             if (live)
                               Text('● CANLI',
@@ -1538,6 +1628,7 @@ class _TvHudOverlay extends StatelessWidget {
                         ),
                       ],
                     ),
+                  )
                   );
                 },
               );
@@ -1549,6 +1640,135 @@ class _TvHudOverlay extends StatelessWidget {
   }
 }
 
+
+class _MobTopBar extends StatelessWidget {
+  final dynamic player;
+  final Item item;
+  final String? seriesTitle;
+  final bool live;
+  final VoidCallback onBack, onPip, onLock;
+  const _MobTopBar({
+    required this.player,
+    required this.item,
+    this.seriesTitle,
+    required this.live,
+    required this.onBack,
+    required this.onPip,
+    required this.onLock,
+  });
+
+  String _resOf(dynamic h) {
+    final hi = h is num ? h.toInt() : 0;
+    return hi >= 2000
+        ? '4K UHD'
+        : hi >= 1000
+            ? '1080p FHD'
+            : hi >= 700
+                ? '720p HD'
+                : '';
+  }
+
+  Widget _badge(String text) => Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0x99000000),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final title = (seriesTitle != null && seriesTitle!.isNotEmpty)
+        ? '$seriesTitle — ${item.name}'
+        : item.name;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xCC000000), Color(0x00000000)],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 8, 12),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Geri',
+                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  onPressed: onBack,
+                ),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                StreamBuilder<int?>(
+                  stream: player.stream.height,
+                  initialData: player.state.height,
+                  builder: (_, hsn) {
+                    final r = _resOf(hsn.data ?? player.state.height);
+                    return StreamBuilder<double?>(
+                      stream: Extras.playerFpsStream(player),
+                      initialData: Extras.readPlayerFps(player),
+                      builder: (_, fsn) {
+                        final fv = fsn.data ?? Extras.readPlayerFps(player);
+                        if (fv != null) Extras.saveFps(item, fv);
+                        final f = (fv != null && fv >= 10)
+                            ? '${fv.round()} FPS'
+                            : Extras.fpsTag(item, const {});
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (r.isNotEmpty) _badge(r),
+                            if (f.isNotEmpty) _badge(f),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Ekran kilidi',
+                  icon: const Icon(Icons.lock_outline_rounded, color: Colors.white),
+                  onPressed: onLock,
+                ),
+                IconButton(
+                  tooltip: 'Küçük pencere',
+                  icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white),
+                  onPressed: onPip,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _TvBar extends StatelessWidget {
   final dynamic player;

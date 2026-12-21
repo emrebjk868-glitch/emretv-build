@@ -27,6 +27,14 @@ class _LoginState extends State<LoginScreen> {
       p = TextEditingController();
   bool busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    s.text = const String.fromEnvironment('XT_SERVER');
+    u.text = const String.fromEnvironment('XT_USER');
+    p.text = const String.fromEnvironment('XT_PASS');
+  }
+
   Future<void> submit() async {
     setState(() => busy = true);
     try {
@@ -239,36 +247,82 @@ class _HomeState extends State<HomeScreen> {
 
   void settings() => showModalBottomSheet(
       context: context,
-      builder: (c) => ListView(shrinkWrap: true, children: [
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: StatefulBuilder(
+          builder: (sc, setSheet) => ListView(shrinkWrap: true, children: [
             ListTile(
                 leading: const Icon(Icons.palette),
                 title: const Text('Tema seçimi'),
-                subtitle: Text(TvTheme.p.name),
+                subtitle: Text('${TvTheme.p.name} (${TvTheme.all.length} tema)'),
                 onTap: () {
                   Navigator.pop(c);
                   showModalBottomSheet(
                       context: context,
-                      builder: (tc) => ListView(
-                            shrinkWrap: true,
-                            children: [
-                              for (final t in TvTheme.all)
-                                ListTile(
-                                  leading: Icon(
-                                    t.id == TvTheme.id
-                                        ? Icons.radio_button_checked
-                                        : Icons.radio_button_unchecked,
-                                    color: t.mark,
+                      isScrollControlled: true,
+                      builder: (tc) => SafeArea(
+                            child: ListView(
+                              shrinkWrap: true,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(20, 16, 20, 6),
+                                  child: Text(
+                                    'Tema seçimi',
+                                    style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700),
                                   ),
-                                  title: Text(t.name),
-                                  subtitle: Text(t.desc),
-                                  onTap: () async {
-                                    await TvTheme.set(t.id);
-                                    if (tc.mounted) Navigator.pop(tc);
-                                    if (mounted) setState(() {});
-                                  },
                                 ),
-                            ],
+                                for (final t in TvTheme.all)
+                                  ListTile(
+                                    leading: Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [t.bgTop, t.bgEnd],
+                                        ),
+                                        border: Border.all(
+                                          color: t.id == TvTheme.id
+                                              ? t.mark
+                                              : Colors.white24,
+                                          width: t.id == TvTheme.id ? 2.5 : 1,
+                                        ),
+                                      ),
+                                      child: t.id == TvTheme.id
+                                          ? Icon(Icons.check,
+                                              size: 16, color: t.mark)
+                                          : null,
+                                    ),
+                                    title: Text(t.name),
+                                    subtitle: Text(t.desc),
+                                    onTap: () async {
+                                      await TvTheme.set(t.id);
+                                      if (tc.mounted) Navigator.pop(tc);
+                                      if (mounted) setState(() {});
+                                    },
+                                  ),
+                              ],
+                            ),
                           ));
+                }),
+            SwitchListTile(
+                secondary: const Icon(Icons.speed_rounded),
+                title: const Text('Yerel ExoPlayer (Media3)'),
+                subtitle: const Text(
+                    'Hızlı kanal geçişi, kopmada anında bağlanma ve düşük pil tüketimi'),
+                value: Store.prefs.getBool('tv_exo') ?? true,
+                onChanged: (v) async {
+                  await Store.prefs.setBool('tv_exo', v);
+                  setSheet(() {});
+                  if (mounted) {
+                    say(v
+                        ? 'ExoPlayer aktif (sonraki oynatmada)'
+                        : 'media_kit aktif (sonraki oynatmada)');
+                  }
                 }),
             ListTile(
                 leading: const Icon(Icons.lock),
@@ -302,7 +356,9 @@ class _HomeState extends State<HomeScreen> {
                   Navigator.pop(c);
                   Notifier.test().then(say);
                 }),
-          ]));
+          ]),
+        ),
+      ));
 
   Widget brand() => Row(mainAxisSize: MainAxisSize.min, children: [
         Image.asset('assets/logo.png',
@@ -353,6 +409,24 @@ backgroundColor: Colors.transparent,
                     tooltip: 'Çıkış',
                     icon: const Icon(Icons.logout),
                     onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (d) => AlertDialog(
+                          title: const Text('Çıkış yapılsın mı?'),
+                          content: const Text('Hesaptan çıkış yapıp giriş ekranına dönülecek.'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(d, false),
+                              child: const Text('Vazgeç'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(d, true),
+                              child: const Text('Çıkış'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
                       await Store.logout();
                       if (!context.mounted) return;
                       Navigator.pushReplacement(
@@ -403,6 +477,10 @@ class _LiveHomeState extends State<LiveHome> {
             leading: Icon(Icons.history, color: TvTheme.p.soft),
             title: Text('Son izlenen: ${last.name}',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: (() {
+              final tags = [...Extras.badges(last), if (Extras.fpsTag(last).isNotEmpty) Extras.fpsTag(last)];
+              return tags.isEmpty ? null : Text(tags.join(' • '), style: TextStyle(fontSize: 11, color: TvTheme.p.soft, fontWeight: FontWeight.w600));
+            })(),
             trailing: const Icon(Icons.play_arrow),
             onTap: () => open(last)),
       if (favs.isNotEmpty)
@@ -591,7 +669,9 @@ class _ItemState extends State<ItemList> {
     return Searchable<Item>(widget.items, (i) => i.name, _tile);
   }
 
-  Widget _tile(Item i) => ListTile(
+  Widget _tile(Item i) {
+    final tags = [...Extras.badges(i), if (Extras.fpsTag(i).isNotEmpty) Extras.fpsTag(i)];
+    return ListTile(
           leading: SizedBox(
             width: 48,
             child: i.icon.isEmpty
@@ -599,6 +679,13 @@ class _ItemState extends State<ItemList> {
                 : _FastChannelLogo(url: i.icon, name: i.name),
           ),
           title: Text(i.name),
+          subtitle: tags.isEmpty
+              ? null
+              : Text(tags.join(' • '),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: TvTheme.p.soft,
+                      fontWeight: FontWeight.w600)),
           trailing: IconButton(
             icon: Icon(Store.isFavorite(i) ? Icons.star : Icons.star_border),
             onPressed: () async {
@@ -610,6 +697,7 @@ class _ItemState extends State<ItemList> {
           ),
           onTap: () => open(i),
         );
+  }
 }
 
 class KeepAlivePage extends StatefulWidget {
@@ -685,8 +773,6 @@ class FancyNav extends StatelessWidget {
     // Sıvı cam: sekmeler arasında giderken hap şekli esner
     final frac = p - p.floorToDouble();
     final stretch = math.sin(math.pi * frac) * w * 0.55;
-    // Yeni sekmesine yaklaştıkça hap altın sarısına döner
-    final g = (1 - p).clamp(0.0, 1.0).toDouble();
     return SizedBox(
         height: 52,
         child: Stack(children: [
@@ -751,10 +837,7 @@ class FancyNav extends StatelessWidget {
                 scale: 1 + 0.22 * t,
                 child: Icon(items[i].$1,
                     size: 24,
-                    color: Color.lerp(off, on, t),
-                    shadows: false
-                        ? const [Shadow(color: Color(0x66D79A5B), blurRadius: 8)]
-                        : null)),
+                    color: Color.lerp(off, on, t))),
             const SizedBox(height: 3),
             Text(items[i].$2,
                 style: TextStyle(

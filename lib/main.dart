@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
@@ -14,6 +15,18 @@ Future<void> main() async {
   UiX.mobile = true;
   Store.prefs = await SharedPreferences.getInstance();
   TvTheme.load(Store.prefs);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
+  {
+    const sk = String.fromEnvironment('SUBDL_KEY');
+    if (sk.isNotEmpty && (Store.prefs.getString('subdl_key') ?? '').isEmpty) {
+      Store.prefs.setString('subdl_key', sk);
+    }
+  }
   final x = await Store.account();
   runApp(EmreApp(x));
 }
@@ -41,7 +54,7 @@ class EmreApp extends StatelessWidget {
             behavior: SnackBarBehavior.floating,
             backgroundColor: p.snack,
             elevation: 0,
-            insetPadding: const EdgeInsets.fromLTRB(60, 0, 60, 24),
+            insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
             contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
             shape: RoundedRectangleBorder(
                 borderRadius: const BorderRadius.all(Radius.circular(18)),

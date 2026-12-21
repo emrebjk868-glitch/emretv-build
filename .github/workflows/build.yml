@@ -1,6 +1,12 @@
 name: Build APK
 on:
   workflow_dispatch:
+    inputs:
+      version_override:
+        description: "Opsiyonel manuel surum (ornek: 6.5.0). Bos birakilirsa en son surumun +1 uzerine cikar."
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -21,17 +27,209 @@ jobs:
       - run: python3 tools/patch_android.py
       - run: cp -r icons/* android/app/src/main/res/
       - name: Surum numarasi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_OVERRIDE: ${{ inputs.version_override }}
         run: |
-          NO=$((188+GITHUB_RUN_NUMBER))
-          KOD=$((100000+NO))
-          sed -i -E "s/versionCode[ =].*/versionCode = $KOD/; s/versionName[ =].*/versionName = \"6.4.$NO\"/" android/app/build.gradle
-          grep -E "versionCode|versionName" android/app/build.gradle
+          python3 - << 'PY_VER'
+          import json, os, pathlib, re, shutil, subprocess, tempfile
+
+          def parse_ver(s):
+              m = re.search(r'(\d+)\.(\d+)\.(\d+)', s or '')
+              return tuple(int(x) for x in m.groups()) if m else None
+
+          # Taban deger: telefondaki mevcut kurulu surum (6.4.207 / 100207)
+          best_ver = (6, 4, 207)
+          best_code = 100207
+          sources = ["taban=6.4.207/100207"]
+
+          # 1) GitHub Release 'mobil-latest' baslik ve notlarindan oku
+          r = subprocess.run(
+              ["gh", "release", "view", "mobil-latest", "--json", "name,body"],
+              capture_output=True, text=True
+          )
+          if r.returncode == 0 and r.stdout.strip():
+              try:
+                  data = json.loads(r.stdout)
+                  title = data.get("name", "") or ""
+                  body = data.get("body", "") or ""
+                  text = f"{title}\n{body}"
+                  mv = (
+                      re.search(r'versionName[:=\s]+(\d+\.\d+\.\d+)', text)
+                      or re.search(r'(?i)emretv\s+mobil\s+v?(\d+\.\d+\.\d+)', title)
+                      or re.search(r'^v?(\d+\.\d+\.\d+)$', title.strip())
+                  )
+                  mc = re.search(r'versionCode[:=\s]+(\d+)', text)
+                  if mv:
+                      vt = parse_ver(mv.group(1))
+                      if vt:
+                          sources.append(f"release_meta_ver={mv.group(1)}")
+                          if vt > best_ver:
+                              best_ver = vt
+                  if mc:
+                      ci = int(mc.group(1))
+                      sources.append(f"release_meta_code={ci}")
+                      if ci > best_code:
+                          best_code = ci
+              except Exception as e:
+                  sources.append(f"release_meta_err={e}")
+
+          # 2) GitHub Release 'mobil-latest' icindeki gercek APK'dan aapt2/aapt ile oku
+          tmp_dir = tempfile.mkdtemp(prefix="prev_mobil_")
+          try:
+              dl = subprocess.run(
+                  ["gh", "release", "download", "mobil-latest", "--pattern", "*.apk", "-D", tmp_dir],
+                  capture_output=True, text=True
+              )
+              if dl.returncode == 0:
+                  apks = sorted(pathlib.Path(tmp_dir).glob("*.apk"))
+                  if apks:
+                      sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+                      tools = []
+                      bt = pathlib.Path(sdk) / "build-tools"
+                      if bt.exists():
+                          for d in sorted(bt.iterdir(), reverse=True):
+                              for nm in ("aapt2", "aapt"):
+                                  p = d / nm
+                                  if p.exists():
+                                      tools.append(str(p))
+                      for nm in ("aapt2", "aapt"):
+                          w = shutil.which(nm)
+                          if w:
+                              tools.append(w)
+                      for tool in tools:
+                          bad = subprocess.run([tool, "dump", "badging", str(apks[0])], capture_output=True, text=True)
+                          if bad.returncode == 0 and bad.stdout:
+                              mv = re.search(r"versionName='(\d+\.\d+\.\d+)'", bad.stdout)
+                              mc = re.search(r"versionCode='(\d+)'", bad.stdout)
+                              if mv:
+                                  vt = parse_ver(mv.group(1))
+                                  if vt:
+                                      sources.append(f"apk_ver={mv.group(1)}")
+                                      if vt > best_ver:
+                                          best_ver = vt
+                              if mc:
+                                  ci = int(mc.group(1))
+                                  sources.append(f"apk_code={ci}")
+                                  if ci > best_code:
+                                      best_code = ci
+                              break
+          finally:
+              shutil.rmtree(tmp_dir, ignore_errors=True)
+
+          # 3) Uzak git tag'lerine de bak (mobil-v6.4.208 gibi elle eklenmis tag varsa)
+          gt = subprocess.run(
+              ["git", "ls-remote", "--tags", "origin", "refs/tags/mobil-v*"],
+              capture_output=True, text=True
+          )
+          if gt.returncode == 0:
+              for line in gt.stdout.splitlines():
+                  if line.endswith("^{}"):
+                      continue
+                  vt = parse_ver(line)
+                  if vt and vt > best_ver:
+                      best_ver = vt
+                      sources.append(f"tag_ver={'.'.join(map(str, vt))}")
+
+          # 4) Yeni surumu hesapla (manuel override varsa onu kullan, yoksa +1)
+          override = os.environ.get("VERSION_OVERRIDE", "").strip()
+          if override:
+              ovt = parse_ver(override)
+              if not ovt:
+                  raise SystemExit(f"Gecersiz version_override: {override}")
+              new_ver_t = ovt
+              new_code = best_code + 1
+              if new_ver_t <= best_ver:
+                  print(f"UYARI: manuel surum ({override}) mevcut en son ({'.'.join(map(str, best_ver))}) veya altinda; versionCode yine {new_code} olacak.")
+          else:
+              new_ver_t = (best_ver[0], best_ver[1], best_ver[2] + 1)
+              new_code = best_code + 1
+
+          new_ver = ".".join(map(str, new_ver_t))
+          print("Kaynaklar:", ", ".join(sources))
+          print(f"Bulunan en son surum: {'.'.join(map(str, best_ver))} (code={best_code})")
+          print(f"Yeni derleme surumu: {new_ver} (code={new_code})")
+
+          # pubspec.yaml guncelle (tools/patch_android.py icindeki 6.3.0+20xx degerini ezer)
+          pp = pathlib.Path("pubspec.yaml")
+          if pp.exists():
+              pt = pp.read_text(encoding="utf-8")
+              pt = re.sub(r'(?m)^version:.*$', f'version: {new_ver}+{new_code}', pt, count=1)
+              pp.write_text(pt, encoding="utf-8")
+
+          # android/app/build.gradle(.kts) guncelle
+          updated = 0
+          for fn, is_kts in (("android/app/build.gradle", False), ("android/app/build.gradle.kts", True)):
+              gp = pathlib.Path(fn)
+              if gp.exists():
+                  gt_txt = gp.read_text(encoding="utf-8")
+                  if is_kts:
+                      gt_txt, nc = re.subn(r'(?m)^(\s*versionCode\s*=\s*).*$', lambda m: m.group(1) + str(new_code), gt_txt, count=1)
+                      gt_txt, nn = re.subn(r'(?m)^(\s*versionName\s*=\s*).*$', lambda m: m.group(1) + f'"{new_ver}"', gt_txt, count=1)
+                  else:
+                      gt_txt, nc = re.subn(r'(?m)^(\s*versionCode\s*(?:=\s*)?).*$', lambda m: m.group(1) + str(new_code), gt_txt, count=1)
+                      gt_txt, nn = re.subn(r'(?m)^(\s*versionName\s*(?:=\s*)?).*$', lambda m: m.group(1) + f'"{new_ver}"', gt_txt, count=1)
+                  if nc != 1 or nn != 1:
+                      raise SystemExit(f"HATA: {fn} icinde versionCode/versionName eslesmedi ({nc}, {nn})")
+                  gp.write_text(gt_txt, encoding="utf-8")
+                  print("Guncellendi:", fn)
+                  updated += 1
+          if updated == 0:
+              raise SystemExit("HATA: android/app/build.gradle(.kts) bulunamadi")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as ef:
+              ef.write(f"APP_VER={new_ver}\n")
+              ef.write(f"APP_CODE={new_code}\n")
+          PY_VER
+          grep -E "^version:" pubspec.yaml || true
+          grep -E "versionCode|versionName" android/app/build.gradle* || true
       - run: flutter pub get
       - run: python3 tools/pin_by_date.py 2024-12-01
-      - run: flutter build apk --release
+      - name: Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'GRADLE_EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def rewriteRepos = { RepositoryHandler repos ->
+            repos.all { repo ->
+              if (repo instanceof MavenArtifactRepository) {
+                def u = repo.url.toString()
+                if (u.contains('repo.maven.apache.org/maven2') || u.contains('repo1.maven.org/maven2')) {
+                  repo.setUrl(mirrorUrl)
+                }
+              }
+            }
+          }
+          gradle.beforeSettings { settings ->
+            rewriteRepos(settings.buildscript.repositories)
+            rewriteRepos(settings.pluginManagement.repositories)
+          }
+          gradle.settingsEvaluated { settings ->
+            rewriteRepos(settings.dependencyResolutionManagement.repositories)
+            rewriteRepos(settings.pluginManagement.repositories)
+          }
+          gradle.allprojects { proj ->
+            rewriteRepos(proj.buildscript.repositories)
+            rewriteRepos(proj.repositories)
+          }
+          GRADLE_EOF
+      - run: flutter build apk --release --dart-define="XT_SERVER=$XT_SERVER" --dart-define="XT_USER=$XT_USER" --dart-define="XT_PASS=$XT_PASS" --dart-define="SUBDL_KEY=$SUBDL_KEY" --dart-define="TMDB_KEY=$TMDB_KEY" --dart-define="GROQ_KEY=$GROQ_KEY"
+        env:
+          XT_SERVER: ${{ secrets.XT_SERVER }}
+          XT_USER: ${{ secrets.XT_USER }}
+          XT_PASS: ${{ secrets.XT_PASS }}
+          SUBDL_KEY: ${{ secrets.SUBDL_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          NOTLAR=$(printf "EmreTV Mobil\nversionName: %s\nversionCode: %s\nrun: %s" "$APP_VER" "$APP_CODE" "$GITHUB_RUN_NUMBER")
           gh release delete mobil-latest -y --cleanup-tag || true
-          gh release create mobil-latest build/app/outputs/flutter-apk/app-release.apk --title mobil-latest --notes mobil
+          gh release create mobil-latest build/app/outputs/flutter-apk/app-release.apk --title "EmreTV Mobil $APP_VER" --notes "$NOTLAR"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: EmreTV-Mobil-${{ env.APP_VER }}
+          path: build/app/outputs/flutter-apk/app-release.apk
