@@ -1517,7 +1517,7 @@ class _TvHudOverlay extends StatelessWidget {
                       .toDouble();
                   return SafeArea(
                     top: false,
-                    child: return Container(
+                    child: Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 8),
                     decoration: BoxDecoration(
@@ -1628,7 +1628,7 @@ class _TvHudOverlay extends StatelessWidget {
                         ),
                       ],
                     ),
-                  )
+                  ),
                   );
                 },
               );
