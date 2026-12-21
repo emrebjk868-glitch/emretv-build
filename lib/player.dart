@@ -43,6 +43,46 @@ class _PlayerState extends State<PlayerScreen> {
   static const _pipCh = MethodChannel('emretv/pip');
   bool _inPip = false;
   bool _mobLocked = false;
+  static const _sysCh = MethodChannel('emretv/sys');
+  double _dragVal = 0.0, _dragStartVal = 0.0, _dragStartY = 0.0;
+  bool _dragRight = false, _dragActive = false, _dragReady = false;
+  String? _dragLabel;
+  Timer? _dragHideT;
+  void _restorePortrait() {
+    if (UiX.tv) return;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  }
+  Future<void> _vDragStart(DragStartDetails d, double width) async {
+    if (UiX.tv || _inPip || _mobLocked) return;
+    _dragHideT?.cancel();
+    _dragRight = d.globalPosition.dx >= width / 2;
+    _dragStartY = d.globalPosition.dy;
+    _dragActive = true; _dragReady = false;
+    double cur = 0.5;
+    try {
+      final r = await _sysCh.invokeMethod<num>(_dragRight ? 'getVol' : 'getBri');
+      if (r != null) cur = r.toDouble().clamp(0.0, 1.0);
+    } catch (_) {}
+    if (!mounted || !_dragActive) return;
+    _dragStartVal = cur; _dragVal = cur; _dragReady = true;
+    setState(() => _dragLabel = '${(_dragVal * 100).round()}%');
+  }
+  void _vDragUpdate(DragUpdateDetails d, double height) {
+    if (!_dragActive || !_dragReady || UiX.tv || _inPip || _mobLocked) return;
+    final span = (height * 0.65).clamp(160.0, 500.0);
+    final next = (_dragStartVal + (_dragStartY - d.globalPosition.dy) / span).clamp(_dragRight ? 0.0 : 0.01, 1.0);
+    _dragVal = next;
+    _sysCh.invokeMethod(_dragRight ? 'setVol' : 'setBri', next).catchError((_) {});
+    setState(() => _dragLabel = '${(next * 100).round()}%');
+  }
+  void _vDragEnd() {
+    _dragActive = false; _dragReady = false;
+    _dragHideT?.cancel();
+    _dragHideT = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _dragLabel = null);
+    });
+  }
   static bool _handoff = false;
   double speed = 1.0;
   bool introShow = false;
@@ -323,6 +363,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   void _armHudAutoHide() {
     _hudHideTimer?.cancel();
+    _dragHideT?.cancel();
     if (!_showControls && mounted) setState(() => _showControls = true);
     _hudHideTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
@@ -829,7 +870,7 @@ class _PlayerState extends State<PlayerScreen> {
     final maxIdx = fits.length - 1;
     setState(() => fit = idx.clamp(0, maxIdx).toInt());
     _applyFit();
-    if (applyAll) {
+    if (applyAll || !UiX.tv) {
       Store.prefs.setInt('fit', fit);
       final keys = Store.prefs
           .getKeys()
@@ -845,44 +886,7 @@ class _PlayerState extends State<PlayerScreen> {
     }
   }
 
-  void _fitMenu() {
-    final maxCount = fits.length;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: TvTheme.p.bgMid,
-      builder: (c) => FocusScope(
-        autofocus: true,
-        child: ListView(shrinkWrap: true, children: [
-          const ListTile(
-            title: Text('Görüntü Modu', style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          for (var i = 0; i < maxCount; i++)
-            ListTile(
-              autofocus: i == fit,
-              leading: Icon(
-                i == fit ? Icons.check_circle : Icons.aspect_ratio,
-                color: i == fit ? TvTheme.p.accent : null,
-              ),
-              title: Text(fitNames[i]),
-              onTap: () {
-                Navigator.pop(c);
-                _setFit(i);
-              },
-            ),
-          const Divider(height: 1),
-          ListTile(
-            leading: const Icon(Icons.done_all),
-            title: Text('Tümüne uygula: ${fitNames[fit]}'),
-            onTap: () {
-              Navigator.pop(c);
-              _setFit(fit, applyAll: true);
-            },
-          ),
-        ]),
-      ),
-    );
-  }
+  void _fitMenu() { final maxCount = fits.length; showModalBottomSheet( context: context, isScrollControlled: true, backgroundColor: TvTheme.p.bgMid, builder: (c) => SafeArea( child: UiX.tv ? FocusScope(autofocus: true, child: ListView(shrinkWrap: true, children: [ const ListTile(title: Text('Görüntü Modu', style: TextStyle(fontWeight: FontWeight.w700))), for (var i = 0; i < maxCount; i++) ListTile(autofocus: i == fit, leading: Icon(i == fit ? Icons.check_circle : Icons.aspect_ratio, color: i == fit ? TvTheme.p.accent : null), title: Text(fitNames[i]), onTap: () { Navigator.pop(c); _setFit(i); }), const Divider(height: 1), ListTile(leading: const Icon(Icons.done_all), title: Text('Tümüne uygula: ${fitNames[fit]}'), onTap: () { Navigator.pop(c); _setFit(fit, applyAll: true); }), ])) : SingleChildScrollView( padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [ const Text('Görüntü Modu', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)), const Text('Seçimin tüm kanallara ve videolara uygulanır', style: TextStyle(color: Colors.white60, fontSize: 12)), const SizedBox(height: 12), Wrap(spacing: 8, runSpacing: 8, children: [ for (var i = 0; i < maxCount; i++) ChoiceChip(label: Text(fitNames[i]), selected: i == fit, showCheckmark: true, selectedColor: TvTheme.p.accent.withAlpha(0x66), labelStyle: TextStyle(color: i == fit ? Colors.white : Colors.white70, fontWeight: i == fit ? FontWeight.w700 : FontWeight.w500), side: BorderSide(color: i == fit ? TvTheme.p.accent : Colors.white24), onSelected: (_) { Navigator.pop(c); _setFit(i, applyAll: true); }), ]), ]), ), ), ); }
 
   void nextFit() {
     final maxCount = fits.length;
@@ -1009,10 +1013,7 @@ class _PlayerState extends State<PlayerScreen> {
     ]);
     HardwareKeyboard.instance.addHandler(_tvKey);
     tvReg(player);
-    final savedFit = Store.prefs.getInt(_fitKey);
-    if (savedFit != null) {
-      fit = savedFit.clamp(0, fits.length - 1).toInt();
-    }
+    if (UiX.tv) { final savedFit = Store.prefs.getInt(_fitKey); if (savedFit != null) fit = savedFit.clamp(0, fits.length - 1).toInt(); } else { fit = (Store.prefs.getInt('fit') ?? 1).clamp(0, fits.length - 1).toInt(); }
     watchQuality();
     start();
   }
@@ -1121,10 +1122,7 @@ class _PlayerState extends State<PlayerScreen> {
     _tapMsgT?.cancel();
     final h = _handoff;
     _handoff = false;
-    if (!h) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      SystemChrome.setPreferredOrientations([]);
-    }
+    if (!UiX.tv) _sysCh.invokeMethod('setBri', -1.0).catchError((_) {}); if (!h) { if (UiX.tv) { SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge); SystemChrome.setPreferredOrientations([]); } else { _restorePortrait(); } }
     super.dispose();
   }
 
@@ -1286,7 +1284,7 @@ class _PlayerState extends State<PlayerScreen> {
                 subtitleViewConfiguration: SubStyle.cfg(UiX.tv),
                 controls: (UiX.tv || _inPip) ? NoVideoControls : AdaptiveVideoControls,
               ),
-            ),
+            ), if (!UiX.tv && !_inPip && !_mobLocked && player is! Player) Positioned.fill(child: LayoutBuilder(builder: (ctx, box) => GestureDetector( behavior: HitTestBehavior.translucent, onVerticalDragStart: (d) => _vDragStart(d, box.maxWidth), onVerticalDragUpdate: (d) => _vDragUpdate(d, box.maxHeight), onVerticalDragEnd: (_) => _vDragEnd(), onVerticalDragCancel: _vDragEnd))), if (_dragLabel != null && !_inPip) Positioned.fill(child: IgnorePointer(child: Align(alignment: const Alignment(0, -0.25), child: Container( width: 170, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)), child: Column(mainAxisSize: MainAxisSize.min, children: [ Row(mainAxisAlignment: MainAxisAlignment.center, children: [ Icon(_dragRight ? (_dragVal <= 0.005 ? Icons.volume_off_rounded : Icons.volume_up_rounded) : Icons.brightness_6_rounded, color: Colors.white, size: 20), const SizedBox(width: 8), Text(_dragRight ? 'Ses $_dragLabel' : 'Parlaklık $_dragLabel', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)), ]), const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: _dragVal.clamp(0.0, 1.0), minHeight: 4, backgroundColor: Colors.white24, valueColor: AlwaysStoppedAnimation<Color>(TvTheme.p.accent))), ])))))),
             if (!live) Positioned.fill( child: TitleLogoLoading(
                       player: player,
                       title: widget.seriesTitle ?? widget.item.title,
@@ -1335,7 +1333,7 @@ class _PlayerState extends State<PlayerScreen> {
                                 item: widget.item,
                                 seriesTitle: widget.seriesTitle,
                                 live: live,
-                                onBack: () => Navigator.maybePop(context),
+                                onBack: () { _restorePortrait(); Navigator.maybePop(context); },
                                 onPip: () {
                                   _pipCh.invokeMethod('enter').catchError((_) {});
                                 },
@@ -1486,9 +1484,7 @@ class _TvHudOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      left: 16,
-      right: 16,
-      bottom: 14,
+      left: 14, right: 14, bottom: 8,
       child: StreamBuilder<bool>(
         stream: player.stream.playing,
         initialData: player.state.playing,
@@ -1518,14 +1514,13 @@ class _TvHudOverlay extends StatelessWidget {
                   return SafeArea(
                     top: false,
                     child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [TvTheme.p.hudA, TvTheme.p.hudB]),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: TvTheme.p.accent.withAlpha(0x40)),
         boxShadow: [BoxShadow(color: TvTheme.p.accent.withAlpha(0x33), blurRadius: 18)],
                     ),
@@ -1706,7 +1701,7 @@ class _MobTopBar extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 8, 12),
+            padding: const EdgeInsets.fromLTRB(10, 4, 12, 8),
             child: Row(
               children: [
                 IconButton(

@@ -203,8 +203,7 @@ class _HomeState extends State<HomeScreen> {
   void initState() {
     super.initState();
     Refresh.tick.addListener(_rf);
-    Notifier.start().catchError((_) {});
-    Notifier.check().catchError((_) => 0);
+    Notifier.start().catchError((_) {}).whenComplete(() => Notifier.check().catchError((_) => 0));
   }
 
   void _rf() {
@@ -343,8 +342,7 @@ class _HomeState extends State<HomeScreen> {
             ListTile(
                 leading: const Icon(Icons.notifications_active),
                 title: const Text('Yeni bölümleri şimdi kontrol et'),
-                subtitle: const Text(
-                    'Arka planda saatte bir kontrol edilir. Xiaomi: Uygulama bilgisi > Pil tasarrufu > Kısıtlama yok.'),
+                subtitle: FutureBuilder<String>(future: Notifier.bgStatusFresh(), initialData: Notifier.bgStatus(), builder: (_, sn) => Text(sn.data ?? '')),
                 onTap: () {
                   Navigator.pop(c);
                   checkNow();
@@ -355,6 +353,14 @@ class _HomeState extends State<HomeScreen> {
                 onTap: () {
                   Navigator.pop(c);
                   Notifier.test().then(say);
+                }),
+            ListTile(
+                leading: const Icon(Icons.schedule_send_rounded),
+                title: const Text('Arka plan testi (15 sn)'),
+                subtitle: const Text('Tıkla, uygulamayı kapat ve ekranı kilitle; 15-60 sn içinde bildirim gelmeli.'),
+                onTap: () {
+                  Navigator.pop(c);
+                  Notifier.scheduleTestTask().then(say);
                 }),
           ]),
         ),

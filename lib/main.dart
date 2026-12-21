@@ -13,6 +13,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   UiX.mobile = true;
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   Store.prefs = await SharedPreferences.getInstance();
   TvTheme.load(Store.prefs);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
