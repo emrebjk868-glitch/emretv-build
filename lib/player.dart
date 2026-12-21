@@ -1018,6 +1018,11 @@ class _PlayerState extends State<PlayerScreen> {
       _pipCh.setMethodCallHandler((c) async {
         if (c.method == 'pip' && mounted) {
           setState(() => _inPip = c.arguments == true);
+        } else if (c.method == 'pip_close') {
+          persist();
+          try {
+            player.pause();
+          } catch (_) {}
         }
       });
       if (!UiX.tv) _pipCh.invokeMethod('arm', true).catchError((_) {});
@@ -1312,7 +1317,7 @@ class _PlayerState extends State<PlayerScreen> {
                       dubbed: RegExp(r'dublaj', caseSensitive: false)
                           .hasMatch(widget.item.name),
                       onBack: () => Navigator.pop(context), onDone: () { if (mounted && !_logoDone) setState(() => _logoDone = true); })),
-            Positioned(key: const ValueKey('pl_quality'), 
+            if (UiX.tv) Positioned(key: const ValueKey('pl_quality'), 
               left: 16,
               top: 64,
               child: IgnorePointer(
@@ -1360,6 +1365,7 @@ class _PlayerState extends State<PlayerScreen> {
                                 onLock: () => setState(() => _mobLocked = true),
                               ),
                             _TvHudOverlay(
+                              item: widget.item,
                               player: player,
                               live: live,
                               onToggleFit: _fitMenu,
@@ -1472,6 +1478,7 @@ class _PlayerState extends State<PlayerScreen> {
 
 class _TvHudOverlay extends StatelessWidget {
   final dynamic player;
+  final Item item;
   final bool live;
   final VoidCallback onToggleFit;
   final VoidCallback onTracks;
@@ -1479,6 +1486,7 @@ class _TvHudOverlay extends StatelessWidget {
   final VoidCallback? onSeekBack, onSeekFwd;
   final double speed;
   const _TvHudOverlay({
+    required this.item,
     required this.onSpeed,
     required this.onSkip,
     this.onSeekBack,
@@ -1595,7 +1603,10 @@ class _TvHudOverlay extends StatelessWidget {
                                 onPressed: onSeekFwd,
                               ),
                             const SizedBox(width: 6),
-                            if (live)
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  if (live)
                               Text('● CANLI',
                                   style: TextStyle(
                                       color: TvTheme.p.soft,
@@ -1612,7 +1623,78 @@ class _TvHudOverlay extends StatelessWidget {
                   style: const TextStyle(color: Colors.white54)),
             ]),
             style: const TextStyle(fontSize: 13)),
-                            const Spacer(),
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: StreamBuilder<int?>(
+                                        stream: player.stream.height,
+                                        initialData: player.state.height,
+                                        builder: (_, hsn) => StreamBuilder<double?>(
+                                          stream: Extras.playerFpsStream(player),
+                                          initialData: Extras.readPlayerFps(player),
+                                          builder: (_, fsn) {
+                                            final wi = player.state.width is num
+                                                ? (player.state.width as num).toInt()
+                                                : 0;
+                                            final hv = hsn.data ?? player.state.height;
+                                            final hi = hv is num ? hv.toInt() : 0;
+                                            final rTag = (wi >= 3600 || hi >= 2000)
+                                                ? '4K UHD'
+                                                : (wi >= 1800 || hi >= 1000)
+                                                    ? '1080p FHD'
+                                                    : (wi >= 1200 || hi >= 700)
+                                                        ? '720p HD'
+                                                        : '';
+                                            final fv = fsn.data ?? Extras.readPlayerFps(player);
+                                            if (fv != null) Extras.saveFps(item, fv);
+                                            final fTag = (fv != null && fv >= 10)
+                                                ? '${fv.round()} FPS'
+                                                : Extras.fpsTag(item, const {});
+                                            if (rTag.isEmpty && fTag.isEmpty) {
+                                              return const SizedBox.shrink();
+                                            }
+                                            final label = rTag.isNotEmpty
+                                                ? (fTag.isNotEmpty ? '$rTag • $fTag' : rTag)
+                                                : fTag;
+                                            return Container(
+                                              key: const ValueKey('mob_info_pill'),
+                                              margin: const EdgeInsets.only(left: 10),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0x2E38BDF8),
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: const Color(0x8038BDF8)),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    rTag.isNotEmpty ? Icons.hd_rounded : Icons.speed_rounded,
+                                                    size: 13,
+                                                    color: const Color(0xFFBAE6FD),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    label,
+                                                    style: const TextStyle(
+                                                      color: Color(0xFFBAE6FD),
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             TextButton(
               style: TextButton.styleFrom(
                   foregroundColor: TvTheme.p.soft,
@@ -1673,35 +1755,6 @@ class _MobTopBar extends StatelessWidget {
     required this.onLock,
   });
 
-  String _resOf(dynamic h) {
-    final hi = h is num ? h.toInt() : 0;
-    return hi >= 2000
-        ? '4K UHD'
-        : hi >= 1000
-            ? '1080p FHD'
-            : hi >= 700
-                ? '720p HD'
-                : '';
-  }
-
-  Widget _badge(String text) => Container(
-        margin: const EdgeInsets.only(left: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0x99000000),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final title = (seriesTitle != null && seriesTitle!.isNotEmpty)
@@ -1741,31 +1794,6 @@ class _MobTopBar extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-                StreamBuilder<int?>(
-                  stream: player.stream.height,
-                  initialData: player.state.height,
-                  builder: (_, hsn) {
-                    final r = _resOf(hsn.data ?? player.state.height);
-                    return StreamBuilder<double?>(
-                      stream: Extras.playerFpsStream(player),
-                      initialData: Extras.readPlayerFps(player),
-                      builder: (_, fsn) {
-                        final fv = fsn.data ?? Extras.readPlayerFps(player);
-                        if (fv != null) Extras.saveFps(item, fv);
-                        final f = (fv != null && fv >= 10)
-                            ? '${fv.round()} FPS'
-                            : Extras.fpsTag(item, const {});
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (r.isNotEmpty) _badge(r),
-                            if (f.isNotEmpty) _badge(f),
-                          ],
-                        );
-                      },
-                    );
-                  },
                 ),
                 IconButton(
                   tooltip: 'Ekran kilidi',
