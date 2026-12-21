@@ -131,13 +131,28 @@ class ExoPlayer {
       });
     }
     _all[id] = this;
-    _call('create', {
-      'live': live,
-      'tunnel': Store.prefs.getBool('tv_tunnel') ?? false,
-    });
+    _ready = _boot();
+  }
+
+  // Native ExoPlayer olusturma (ana is parcacigini tutar) sayfa gecis animasyonu
+  // bitene kadar ertelenir. Tum cagrilar _ready'yi bekledigi icin sirasi bozulmaz.
+  late final Future<void> _ready;
+
+  Future<void> _boot() async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_disposed) return;
+    try {
+      await _ch.invokeMethod('create', {
+        'id': id,
+        'live': live,
+        'tunnel': Store.prefs.getBool('tv_tunnel') ?? false,
+      });
+    } catch (_) {}
   }
 
   Future<void> _call(String m, [Map<String, Object?>? a]) async {
+    if (_disposed && m != 'dispose') return;
+    await _ready;
     if (_disposed && m != 'dispose') return;
     try {
       await _ch.invokeMethod(m, {'id': id, ...?a});
