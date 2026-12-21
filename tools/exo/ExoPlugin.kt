@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -463,6 +464,7 @@ class ExoHolder(
             .setMediaSourceFactory(msf)
             .setTrackSelector(ts)
             .setLoadControl(lc)
+            .setReleaseTimeoutMs(300)
             .build()
         p.setAudioAttributes(
             AudioAttributes.Builder()
@@ -612,7 +614,33 @@ class ExoHolder(
         pv.setHasFrame(false)
         if (videoW > 0 && videoH > 0) pv.updateVideoSize(videoW, videoH)
         if (!pv.preview) pv.updateDisplay(mode, zoom, forcedAr)
-        p.setVideoSurfaceView(pv.surface)
+        bindSurface(pv)
+    }
+
+    // SurfaceView henuz gecerli yuzey uretmeden setVideoSurfaceView(sv) cagrilirsa
+    // ExoPlayer once "null" cikisa gecer: kodek serbest birakilir, yeniden kurulur ve
+    // cagiran (ana) is parcacigi oynatma is parcacigini bekleyerek donar. Sayfa gecisi
+    // ve kanal acilisi tam bu sirada oldugu icin liste yarim kalip takiliyordu.
+    // Yuzey hazir olunca dogrudan yuzeyden yuzeye gecilir (kodek yeniden kurulmaz).
+    private fun bindSurface(pv: ExoPlatformView) {
+        val sv = pv.surface
+        val holder = sv.holder
+        if (holder.surface?.isValid == true) {
+            p.setVideoSurfaceView(sv)
+            return
+        }
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(sh: SurfaceHolder) {
+                sh.removeCallback(this)
+                if (!released && views.isNotEmpty() && views[views.size - 1] === pv) {
+                    p.setVideoSurfaceView(sv)
+                }
+            }
+
+            override fun surfaceChanged(sh: SurfaceHolder, format: Int, w: Int, hh: Int) {}
+
+            override fun surfaceDestroyed(sh: SurfaceHolder) {}
+        })
     }
 
     fun detach(pv: ExoPlatformView) {
@@ -620,7 +648,7 @@ class ExoHolder(
         pv.setHasFrame(false)
         views.remove(pv)
         if (wasTop) {
-            if (views.isNotEmpty()) p.setVideoSurfaceView(views[views.size - 1].surface)
+            if (views.isNotEmpty()) bindSurface(views[views.size - 1])
             else p.clearVideoSurfaceView(pv.surface)
         }
     }

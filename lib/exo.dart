@@ -354,7 +354,12 @@ class ExoView extends StatefulWidget {
 }
 
 class _ExoViewState extends State<ExoView> {
-  late Widget _pv;
+  // PlatformView sayfa gecis animasyonu bitene kadar olusturulmaz; boylece ag/kodek
+  // islemleri ile hybrid-composition maliyeti animasyonu dondurmaz.
+  Widget? _pv;
+  bool _armed = false;
+  Timer? _fallback;
+  Animation<double>? _anim;
 
   String _fitModeOf(BoxFit f) => f == BoxFit.cover
       ? 'cover'
@@ -390,17 +395,52 @@ class _ExoViewState extends State<ExoView> {
   void initState() {
     super.initState();
     final p = widget.player as ExoPlayer;
-    _pv = _buildSurface(p);
     if (!widget.preview && !p._modeSet && widget.fit != BoxFit.contain) {
       p.setDisplayMode(mode: _fitModeOf(widget.fit));
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_armed) return;
+    _armed = true;
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim == null || anim.status == AnimationStatus.completed) {
+      _pv = _buildSurface(widget.player as ExoPlayer);
+      return;
+    }
+    _anim = anim;
+    anim.addStatusListener(_onAnim);
+    _fallback = Timer(const Duration(milliseconds: 700), _mount);
+  }
+
+  void _onAnim(AnimationStatus s) {
+    if (s == AnimationStatus.completed) _mount();
+  }
+
+  void _mount() {
+    _fallback?.cancel();
+    _fallback = null;
+    _anim?.removeStatusListener(_onAnim);
+    _anim = null;
+    if (!mounted || _pv != null) return;
+    setState(() => _pv = _buildSurface(widget.player as ExoPlayer));
+  }
+
+  @override
+  void dispose() {
+    _fallback?.cancel();
+    _anim?.removeStatusListener(_onAnim);
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(covariant ExoView oldWidget) {
     super.didUpdateWidget(oldWidget);
     final p = widget.player as ExoPlayer;
-    if (oldWidget.player != widget.player || oldWidget.preview != widget.preview) {
+    if (_pv != null &&
+        (oldWidget.player != widget.player || oldWidget.preview != widget.preview)) {
       _pv = _buildSurface(p);
     }
     if (!widget.preview && !p._modeSet && oldWidget.fit != widget.fit) {
@@ -413,7 +453,7 @@ class _ExoViewState extends State<ExoView> {
     final p = widget.player as ExoPlayer;
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
-      _pv,
+      _pv ?? const SizedBox.shrink(),
       Positioned(
         left: 24,
         right: 24,
