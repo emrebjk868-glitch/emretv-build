@@ -914,27 +914,35 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
 
   List<Widget> _seriesMeta(String year, Map<String, String> m,
       List<String> badges, double Function(double) s) {
+    final p = TvTheme.p;
     final age = (m['age'] ?? m['mpaa_rating'] ?? '').trim();
     final count =
         _sea?.values.fold<int>(0, (n, l) => n + l.length) ?? 0;
-    final hd = badges.any((b) {
-      final u = b.toUpperCase();
-      return u.contains('HD') || u.contains('4K');
-    });
     final st = TextStyle(color: Colors.white70, fontSize: s(16));
-    Widget box(String t) => Container(
-          padding: EdgeInsets.symmetric(horizontal: s(7), vertical: s(1)),
+    Widget box(String t, {bool accent = false}) => Container(
+          padding: EdgeInsets.symmetric(horizontal: s(7), vertical: s(1.5)),
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.white54),
+            color: accent ? p.mark.withAlpha(0x28) : Colors.transparent,
+            border: Border.all(
+              color: accent ? p.ring.withAlpha(0xCC) : Colors.white54,
+            ),
             borderRadius: BorderRadius.circular(s(4)),
           ),
-          child: Text(t, style: st),
+          child: Text(
+            t,
+            style: TextStyle(
+              color: accent ? Colors.white : Colors.white70,
+              fontSize: s(accent ? 13 : 16),
+              fontWeight: accent ? FontWeight.w700 : FontWeight.w500,
+              letterSpacing: accent ? 0.3 : 0,
+            ),
+          ),
         );
     return [
       if (year.isNotEmpty) Text(year, style: st),
       if (age.isNotEmpty) box(age),
       if (count > 0) Text('$count Bölüm', style: st),
-      if (hd) box('HD'),
+      for (final b in badges) box(b, accent: true),
     ];
   }
 
@@ -1299,57 +1307,59 @@ class _NxBtnState extends State<_NxBtn> {
 
     Widget pill;
     if (widget.primary) {
-      final rimTop = disabled
-          ? Colors.white24
-          : (_f
-              ? (isAnt
-                  ? p.ring.withAlpha(0xE6)
-                  : Color.lerp(p.ring, Colors.white, 0.25)!)
-              : p.ring.withAlpha(0x88));
-      final rimBot = disabled
-          ? Colors.white12
-          : (_f
-              ? (isAnt ? p.btnRing : Color.lerp(p.accent, p.mark, 0.45)!)
-              : (isAnt ? p.mark : p.accent));
+      final pFg = disabled
+          ? Colors.white54
+          : p.onBtn.withAlpha(_f ? 0xFF : 0xF5);
+      final pInner = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(widget.icon, size: s(20), color: pFg),
+          SizedBox(width: s(8)),
+          Text(
+            widget.label,
+            style: TextStyle(
+              color: pFg,
+              fontSize: s(15),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      );
       final fillTop = disabled
-          ? p.hudA.withAlpha(0xAA)
-          : (_f
-              ? Color.lerp(p.hudA, p.accentDeep, 0.22)!.withAlpha(0xF6)
-              : p.hudA.withAlpha(0xF0));
+          ? p.surface.withAlpha(0xAA)
+          : (_f ? Color.lerp(p.btn, Colors.white, 0.12)! : p.btn);
       final fillBot = disabled
-          ? p.hudB.withAlpha(0xAA)
-          : (_f
-              ? (isAnt
-                  ? Color.lerp(p.hudB, p.accentDeep, 0.78)!.withAlpha(0xFA)
-                  : Color.lerp(p.accentDeep, p.accent, 0.25)!.withAlpha(0xFA))
-              : Color.lerp(p.hudB, p.accentDeep, 0.56)!.withAlpha(0xF4));
-
+          ? p.hudA.withAlpha(0xAA)
+          : (_f ? p.btn : p.btn.withAlpha(0xDE));
       pill = AnimatedContainer(
         duration: const Duration(milliseconds: 170),
         curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-        padding: EdgeInsets.all(_f ? 2.2 : 1.5),
+        padding: EdgeInsets.symmetric(horizontal: s(24), vertical: s(12.5)),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(s(28)),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [rimTop, rimBot],
+            colors: [fillTop, fillBot],
           ),
+          border: Border.all(
+            color: disabled
+                ? Colors.white24
+                : (_f ? p.btnRing : p.ring.withAlpha(0xB8)),
+            width: _f ? 2.2 : 1.4,
+          ),
+          boxShadow: (_f && !disabled)
+              ? [
+                  BoxShadow(
+                    color: p.btn.withAlpha(0x70),
+                    blurRadius: 16,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : null,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(s(_f ? 25.8 : 26.5)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [fillTop, fillBot],
-            ),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: s(24), vertical: s(11.5)),
-            child: inner,
-          ),
-        ),
+        child: pInner,
       );
     } else {
       final borderCol = _f
@@ -1435,8 +1445,12 @@ class _NxRowState extends State<_NxRow> {
 
   @override
   Widget build(BuildContext context) {
+    final p = TvTheme.p;
     final s = widget.s;
-    final fg = _f ? Colors.black : Colors.white;
+    final disabled = widget.onTap == null;
+    final fg = disabled
+        ? Colors.white38
+        : (_f ? p.onBtn : Colors.white.withAlpha(0xF0));
     return Focus(
       autofocus: widget.autofocus,
       onFocusChange: (v) {
@@ -1455,20 +1469,49 @@ class _NxRowState extends State<_NxRow> {
       },
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
           width: s(460),
-          height: s(44),
+          height: s(46),
           padding: EdgeInsets.symmetric(horizontal: s(16)),
           decoration: BoxDecoration(
-            color: _f ? const Color(0xFFE6E6E6) : Colors.transparent,
-            borderRadius: BorderRadius.circular(s(6)),
+            gradient: (_f && !disabled)
+                ? LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [p.btn, Color.lerp(p.btn, Colors.white, 0.10)!],
+                  )
+                : null,
+            color: (_f && !disabled) ? null : Colors.transparent,
+            borderRadius: BorderRadius.circular(s(8)),
+            border: (_f && !disabled)
+                ? Border.all(color: p.btnRing.withAlpha(0xCC), width: 1.4)
+                : null,
+            boxShadow: (_f && !disabled)
+                ? [
+                    BoxShadow(
+                      color: p.btn.withAlpha(0x55),
+                      blurRadius: 12,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
           ),
           child: Row(children: [
             Icon(widget.icon, color: fg, size: s(24)),
-            SizedBox(width: s(18)),
-            Text(widget.label,
+            SizedBox(width: s(16)),
+            Expanded(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    color: fg, fontSize: s(17), fontWeight: FontWeight.w700)),
+                  color: fg,
+                  fontSize: s(17),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ]),
         ),
       ),
