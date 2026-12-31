@@ -563,6 +563,7 @@ class _DetailState extends State<DetailScreen> {
                               borderRadius: BorderRadius.circular(20),
                               child: Image.network(i.icon,
                                   height: posterH,
+                                  cacheWidth: 540,
                                   errorBuilder: (_, __, ___) =>
                                       SizedBox(height: posterH))))),
                 const SizedBox(height: 18),
@@ -700,6 +701,7 @@ class _DetailState extends State<DetailScreen> {
                     borderRadius: BorderRadius.circular(16),
                     child: Image.network(i.icon,
                         height: 320,
+                        cacheWidth: 480,
                         errorBuilder: (_, __, ___) => const SizedBox()))),
           const SizedBox(height: 16),
           if (!series) ...[

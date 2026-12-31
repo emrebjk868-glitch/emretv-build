@@ -746,8 +746,10 @@ class _PlayerState extends State<PlayerScreen> {
       _tv4k();
       if (!live) {
         _tvScaleSub?.cancel();
+        var scaled = false;
         _tvScaleSub = player.stream.height.listen((h) async {
-          if (closed || !mounted || h == null || h < 1500) return;
+          if (scaled || closed || !mounted || h == null || h < 1500) return;
+          scaled = true;
           for (final kv in const [
             ['scale', 'bilinear'],
             ['cscale', 'bilinear'],
@@ -800,6 +802,7 @@ class _PlayerState extends State<PlayerScreen> {
         }
         say('4K uyumlu mod ${g.isEmpty ? "" : "($g)"}');
         Future.delayed(const Duration(seconds: 20), () async {
+          if (closed || !mounted) return;
           Future<String> q(String key) async {
             try {
               return '${await p.getProperty(key)}';
@@ -811,6 +814,7 @@ class _PlayerState extends State<PlayerScreen> {
           final f = await q('container-fps');
           final d = await q('decoder-frame-drop-count');
           final o = await q('frame-drop-count');
+          if (closed || !mounted) return;
           say('4K: $f kare/sn, atlanan: kod $d / goruntu $o');
         });
       } catch (_) {}
@@ -1134,6 +1138,8 @@ class _PlayerState extends State<PlayerScreen> {
       try { if (!UiX.tv) const MethodChannel('emretv/sys').invokeMethod('setKeepOn', false).catchError((_) {}); } catch (_) {}
     }
     _hudHideTimer?.cancel();
+    _dragHideT?.cancel();
+    _hidePlayerSay();
     _seekHoldTimer?.cancel();
     _seekAccT?.cancel();
     persist();
@@ -1154,12 +1160,12 @@ class _PlayerState extends State<PlayerScreen> {
     HardwareKeyboard.instance.removeHandler(_tvKey);
     _liveDog?.cancel();
     sleepTimer?.cancel();
-    tvUnreg(player);
-    player.dispose();
     nextTimer?.cancel();
     introTimer?.cancel();
     doneSub?.cancel();
     _tapMsgT?.cancel();
+    tvUnreg(player);
+    player.dispose();
     if (!h) {
       if (!UiX.tv) _sysCh.invokeMethod('setBri', -1.0).catchError((_) {});
       if (UiX.tv) {
@@ -1963,6 +1969,7 @@ class _TvBar extends StatelessWidget {
                                       color: Colors.white70,
                                       size: 34 * w)
                                   : Image.network(item.icon,
+                                      cacheWidth: 240,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => Icon(
                                           isSeries

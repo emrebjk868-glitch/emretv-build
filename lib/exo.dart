@@ -316,14 +316,28 @@ class ExoPlayer {
       _ext = _parse('${t.id}');
       await _call('sub', {'tid': 'no'});
       _extTimer?.cancel();
+      var lastMs = -1;
+      var idx = 0;
       _extTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        if (_disposed) {
+          _extTimer?.cancel();
+          return;
+        }
         final ms = state.position.inMilliseconds;
+        if (ms == lastMs) return;
+        final back = ms < lastMs;
+        lastMs = ms;
         var s = '';
-        for (final c in _ext) {
-          if (ms >= c.st && ms < c.en) {
+        if (back || idx >= _ext.length) idx = 0;
+        for (var i = idx; i < _ext.length; i++) {
+          final c = _ext[i];
+          if (ms < c.st) break;
+          if (ms < c.en) {
             s = c.t;
+            idx = i;
             break;
           }
+          idx = i + 1;
         }
         if (cue.value != s) cue.value = s;
       });
@@ -366,6 +380,7 @@ class ExoPlayer {
           .trim();
       if (t.isNotEmpty) out.add(_Cue(st, en, t));
     }
+    out.sort((a, b) => a.st.compareTo(b.st));
     return out;
   }
 

@@ -8,8 +8,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -17,6 +17,7 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: stable
+          cache: true
       - run: flutter create --platforms=android --org com.emre --project-name emretv .
       - run: python3 tools/patch_android.py
         env:
@@ -71,8 +72,9 @@ jobs:
         run: |
           gh release delete tv-latest -y --cleanup-tag || true
           gh release create tv-latest build/app/outputs/flutter-apk/app-release.apk --title tv-latest --notes tv
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         continue-on-error: true
         with:
           name: EmreTV-TV
+          compression-level: 0
           path: build/app/outputs/flutter-apk/app-release.apk
