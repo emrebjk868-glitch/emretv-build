@@ -158,7 +158,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
       if (raw.isNotEmpty) back = _nxUpgradeTmdb(raw, 'w1280');
     }
 
-    final askTmdbBack = back.isEmpty && !isTv;
+    final askTmdbBack = back.isEmpty;
     if (askTmdbBack || needLogo) {
       try {
         final tk = await _nxTmdbKey();
@@ -496,7 +496,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
             if (dir.isNotEmpty) 'Yönetmen: $dir',
             if (castShort.isNotEmpty) 'Oyuncular: $castShort',
           ];
-          final badges = Extras.badges(i).take(3).toList();
+          final badges = Extras.badges(i).take(5).toList();
           final leftInfo = _nxFmtLeft(pos, durSec);
 
           return Column(
@@ -973,7 +973,6 @@ class _NxCircleBtnState extends State<_NxCircleBtn> {
   Widget build(BuildContext context) {
     final p = TvTheme.p;
     final isAnt = p.id == 'antrasit';
-    final glowCol = isAnt ? p.mark : p.accent;
     final rimCol = isAnt ? p.ring : Color.lerp(p.accent, p.mark, 0.45)!;
 
     return Focus(
@@ -1069,7 +1068,6 @@ class _NxBtnState extends State<_NxBtn> {
     final s = widget.s;
     final isAnt = p.id == 'antrasit';
     final disabled = widget.onTap == null;
-    final glowCol = isAnt ? p.mark : p.accent;
     final fg = Colors.white.withAlpha(disabled ? 0x66 : (_f ? 0xFF : 0xF5));
 
     final inner = Row(
@@ -1236,7 +1234,6 @@ class _NxSeasonTabState extends State<_NxSeasonTab> {
     final p = TvTheme.p;
     final s = widget.s;
     final isAnt = p.id == 'antrasit';
-    final glowCol = isAnt ? p.mark : p.accent;
     final borderCol = _f
         ? (isAnt ? p.ring : Color.lerp(p.accent, p.mark, 0.45)!)
         : (widget.active ? p.mark : p.mark.withAlpha(0x38));

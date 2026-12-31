@@ -39,7 +39,8 @@ class Extras {
   }
 
   static double progress(Item i) {
-    final d = Store.prefs.getInt('dur_${i.key}') ?? 0;
+    var d = Store.prefs.getInt('dur_${i.key}') ?? 0;
+    if (d <= 0) d = Store.duration(i);
     final p = Store.position(i);
     if (d <= 0 || p <= 10) return 0;
     return (p / d).clamp(0.0, 1.0).toDouble();

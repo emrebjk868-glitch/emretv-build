@@ -377,6 +377,17 @@ class ExoPlayer {
     _all.remove(id);
     stream.close();
     await f;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final n in <ChangeNotifier>[
+        cue,
+        videoSize,
+        fitMode,
+        zoom,
+        aspectOverride,
+      ]) {
+        n.dispose();
+      }
+    });
   }
 }
 

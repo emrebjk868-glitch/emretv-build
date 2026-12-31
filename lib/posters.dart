@@ -76,18 +76,6 @@ class Poster extends StatelessWidget {
                                 Positioned.fill(
                                     child: IgnorePointer(
                                         child: Extras.overlay(item))),
-                if (Store.position(item) > 10 && Store.duration(item) > 0)
-                  Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                          value: (Store.position(item) / Store.duration(item))
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
-                          minHeight: 4,
-                          backgroundColor: Colors.black54,
-                          color: TvTheme.p.mark)),
                               ])))),
                   const SizedBox(height: 4),
                   Text(item.title,
@@ -841,10 +829,16 @@ class _PosterFallback extends StatelessWidget {
 }
 
 
+const int _tmdbPosterCacheMax = 120;
 final Map<String, Future<String>> _tmdbPosterCache = {};
 
 Future<String> _tmdbPosterFor(String title) {
-  return _tmdbPosterCache.putIfAbsent(title, () async {
+  final hit = _tmdbPosterCache.remove(title);
+  if (hit != null) {
+    _tmdbPosterCache[title] = hit;
+    return hit;
+  }
+  final Future<String> fut = (() async {
     try {
       final k = await Store.tmdbKey();
       if (k == null || k.isEmpty) return '';
@@ -866,7 +860,12 @@ Future<String> _tmdbPosterFor(String title) {
     } catch (_) {
       return '';
     }
-  });
+  })();
+  _tmdbPosterCache[title] = fut;
+  while (_tmdbPosterCache.length > _tmdbPosterCacheMax) {
+    _tmdbPosterCache.remove(_tmdbPosterCache.keys.first);
+  }
+  return fut;
 }
 
 class _TmdbFill extends StatefulWidget {

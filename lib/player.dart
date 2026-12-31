@@ -119,8 +119,25 @@ class _PlayerState extends State<PlayerScreen> {
     _q = widget.queue;
     if (widget.item.kind != Kind.series) return;
     if (_q.isNotEmpty) {
-      Store.prefs.setStringList('sq_${_q.first.key}',
-          _q.map((e) => jsonEncode(e.toJson())).toList());
+      final sk = 'sq_${_q.first.key}';
+      Store.prefs.setStringList(
+          sk, _q.map((e) => jsonEncode(e.toJson())).toList());
+      final existing = Store.prefs
+          .getKeys()
+          .where((k) => k.startsWith('sq_'))
+          .toSet();
+      final lru = (Store.prefs.getStringList('series_q_lru') ?? <String>[])
+          .where((k) => existing.contains(k))
+          .toList()
+        ..remove(sk);
+      for (final k in existing) {
+        if (k != sk && !lru.contains(k)) lru.insert(0, k);
+      }
+      lru.add(sk);
+      while (lru.length > 15) {
+        Store.prefs.remove(lru.removeAt(0));
+      }
+      Store.prefs.setStringList('series_q_lru', lru);
       return;
     }
     for (final k in Store.prefs.getKeys().where((k) => k.startsWith('sq_'))) {
@@ -657,6 +674,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   Future<void> _tunePlayerQuality() async {
     if (_emb) {
+      if (player is ExoPlayer) return;
       try {
         final dynamic p = player.platform;
         for (final kv in const [
@@ -1119,15 +1137,21 @@ class _PlayerState extends State<PlayerScreen> {
 
   @override
   void dispose() {
-    try { if (!UiX.tv) const MethodChannel('emretv/sys').invokeMethod('setKeepOn', false).catchError((_) {}); } catch (_) {}
+    final h = _handoff;
+    _handoff = false;
+    if (!h) {
+      try { if (!UiX.tv) const MethodChannel('emretv/sys').invokeMethod('setKeepOn', false).catchError((_) {}); } catch (_) {}
+    }
     _hudHideTimer?.cancel();
     _seekHoldTimer?.cancel();
     _seekAccT?.cancel();
     persist();
-    try {
-      _pipCh.invokeMethod('arm', false).catchError((_) {});
-      _pipCh.setMethodCallHandler(null);
-    } catch (_) {}
+    if (!h) {
+      try {
+        _pipCh.invokeMethod('arm', false).catchError((_) {});
+        _pipCh.setMethodCallHandler(null);
+      } catch (_) {}
+    }
     closed = true;
     sub?.cancel();
     introSub?.cancel();
@@ -1147,9 +1171,15 @@ class _PlayerState extends State<PlayerScreen> {
     introTimer?.cancel();
     doneSub?.cancel();
     _tapMsgT?.cancel();
-    final h = _handoff;
-    _handoff = false;
-    if (!UiX.tv) _sysCh.invokeMethod('setBri', -1.0).catchError((_) {}); if (!h) { if (UiX.tv) { SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge); SystemChrome.setPreferredOrientations([]); } else { _restorePortrait(); } }
+    if (!h) {
+      if (!UiX.tv) _sysCh.invokeMethod('setBri', -1.0).catchError((_) {});
+      if (UiX.tv) {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        SystemChrome.setPreferredOrientations([]);
+      } else {
+        _restorePortrait();
+      }
+    }
     super.dispose();
   }
 
@@ -1849,18 +1879,6 @@ class _TvBar extends StatelessWidget {
     return '';
   }
 
-  String _resTag() {
-    final h = player.state.height;
-    final hi = h is num ? h.toInt() : 0;
-    return hi >= 2000
-        ? '4K UHD'
-        : hi >= 1000
-            ? '1080p FHD'
-            : hi >= 700
-                ? '720p HD'
-                : '';
-  }
-
   Widget _pill(double w, String txt,
           {Color bg = const Color(0x1FFFFFFF),
           Color bd = const Color(0x33FFFFFF),
@@ -1891,7 +1909,6 @@ class _TvBar extends StatelessWidget {
     final mainTitle = (st.isNotEmpty && st != item.name.trim())
         ? '$st • ${item.name}'
         : item.name;
-    final res = _resTag();
     final fps = _fpsTag();
     return IgnorePointer(
         child: Stack(children: [
@@ -2033,12 +2050,14 @@ class _TvBar extends StatelessWidget {
                                       stream: Extras.playerFpsStream(player),
                                       initialData: Extras.readPlayerFps(player),
                                       builder: (_, fsn) {
-                                        final hi = hsn.data ?? player.state.height ?? 0;
-                                        final rTag = hi >= 2000
+                                        final wi = player.state.width is num ? (player.state.width as num).toInt() : 0;
+                                        final hv = hsn.data ?? player.state.height;
+                                        final hi = hv is num ? hv.toInt() : 0;
+                                        final rTag = (wi >= 3600 || hi >= 2000)
                                             ? '4K UHD'
-                                            : hi >= 1000
+                                            : (wi >= 1800 || hi >= 1000)
                                                 ? '1080p FHD'
-                                                : hi >= 700
+                                                : (wi >= 1200 || hi >= 700)
                                                     ? '720p HD'
                                                     : '';
                                         final fv = fsn.data ?? Extras.readPlayerFps(player);
