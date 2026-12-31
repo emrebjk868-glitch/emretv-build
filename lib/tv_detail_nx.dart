@@ -451,7 +451,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
         : (widget.series ? 'DİZİ' : 'FİLM');
 
     final primaryText = widget.series
-        ? (hasResume ? 'Devam et' : 'İzle')
+        ? (hasResume ? 'Devam et' : '1. Bölümü oynat')
         : (hasResume ? 'Devam et (${_nxFmtPos(pos)})' : 'İzle');
 
     VoidCallback? primaryAction;

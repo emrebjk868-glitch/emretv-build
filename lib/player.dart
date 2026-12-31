@@ -425,8 +425,8 @@ class _PlayerState extends State<PlayerScreen> {
       hwdec: _emb ? 'mediacodec' : null,
     ),
   );
-  StreamSubscription? sub, qualitySub;
-  Timer? qualityTimer, sleepTimer;
+  StreamSubscription? sub;
+  Timer? sleepTimer;
   int _rep = 0;
   int _seekAcc = 0;
   Timer? _seekAccT;
@@ -518,8 +518,6 @@ class _PlayerState extends State<PlayerScreen> {
             ])));
   }
 
-  String quality = '';
-  bool showQuality = false;
   bool ready = false, closed = false;
 
   // FILM_TIVIMATE_FIT_V2
@@ -655,21 +653,6 @@ class _PlayerState extends State<PlayerScreen> {
     );
     overlay.insert(_playerSayEntry!);
     _playerSayTimer = Timer(const Duration(seconds: 3), _hidePlayerSay);
-  }
-
-  void watchQuality() {
-    var shown = false;
-    qualitySub = player.stream.height.listen((h) {
-      if (shown || h == null || h <= 0 || !mounted) return;
-      shown = true;
-      setState(() {
-        quality = (player.state.width ?? 0) > 0 ? '${player.state.width}x$h' : '${h}p';
-        showQuality = true;
-      });
-      qualityTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted) setState(() => showQuality = false);
-      });
-    });
   }
 
   Future<void> _tunePlayerQuality() async {
@@ -1055,7 +1038,6 @@ class _PlayerState extends State<PlayerScreen> {
     _hookRoutePop();
     tvReg(player);
     if (UiX.tv) { final savedFit = Store.prefs.getInt(_fitKey); if (savedFit != null) fit = savedFit.clamp(0, fits.length - 1).toInt(); } else { fit = (Store.prefs.getInt('fit') ?? 1).clamp(0, fits.length - 1).toInt(); }
-    watchQuality();
     start();
   }
 
@@ -1155,10 +1137,8 @@ class _PlayerState extends State<PlayerScreen> {
     closed = true;
     sub?.cancel();
     introSub?.cancel();
-    qualitySub?.cancel();
     _tvScaleSub?.cancel();
     _tv4kSub?.cancel();
-    qualityTimer?.cancel();
     try {
       if (_routeL != null) _routeAnim?.removeStatusListener(_routeL!);
     } catch (_) {}
@@ -1349,31 +1329,6 @@ class _PlayerState extends State<PlayerScreen> {
                       dubbed: RegExp(r'dublaj', caseSensitive: false)
                           .hasMatch(widget.item.name),
                       onBack: () => Navigator.pop(context), onDone: () { if (mounted && !_logoDone) setState(() => _logoDone = true); })),
-            if (UiX.tv) Positioned(key: const ValueKey('pl_quality'), 
-              left: 16,
-              top: 64,
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: showQuality ? 1 : 0,
-                  duration: const Duration(milliseconds: 300),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      quality,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
             Positioned.fill(key: const ValueKey('pl_hud'), 
                 child: IgnorePointer(
                     ignoring: !_showControls || _inPip || _mobLocked,

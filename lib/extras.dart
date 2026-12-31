@@ -11,6 +11,8 @@ class Refresh {
 
 class Extras {
   static final _re4k = RegExp(r'\b(4k|uhd|2160p?)\b');
+  static final _reFhd = RegExp(r'\b(fhd|1080p?|full\s*hd)\b');
+  static final _reHd = RegExp(r'\b(hd|720p?)\b');
   static final _reHdr = RegExp(r'\b(hdr|hdr10|dolby ?vision)\b');
   static final _reDub = RegExp(r'dublaj|\btr ?dub');
   static final Expando<List<String>> _bc = Expando<List<String>>();
@@ -19,8 +21,13 @@ class Extras {
     final c = _bc[i];
     if (c != null) return c;
     final n = i.name.toLowerCase();
+    final is4k = _re4k.hasMatch(n);
+    final isFhd = !is4k && _reFhd.hasMatch(n);
+    final isHd = !is4k && !isFhd && _reHd.hasMatch(n);
     return _bc[i] = [
-      if (_re4k.hasMatch(n)) '4K',
+      if (is4k) '4K',
+      if (isFhd) 'FHD',
+      if (isHd) 'HD',
       if (_reHdr.hasMatch(n)) 'HDR',
       if (_reDub.hasMatch(n)) 'DUBLAJ',
     ];
