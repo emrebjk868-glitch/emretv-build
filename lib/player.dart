@@ -33,8 +33,9 @@ class PlayerScreen extends StatefulWidget {
   final List<Item> queue;
   final String Function(Item)? urlOf;
   final String? seriesTitle;
+  final bool openTracks;
   const PlayerScreen(this.url, this.item,
-      {this.queue = const [], this.urlOf, this.seriesTitle, super.key});
+      {this.queue = const [], this.urlOf, this.seriesTitle, this.openTracks = false, super.key});
   @override
   State<PlayerScreen> createState() => _PlayerState();
 }
@@ -112,6 +113,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   List<Item> _q = const [];
   bool _noNext = false;
+  bool _gone = false;
   final _pillKey = GlobalKey();
 
   // Bolum listesini kaydet; liste gelmediyse kayittan bul
@@ -335,7 +337,9 @@ class _PlayerState extends State<PlayerScreen> {
     nextTimer = null;
     if (n == null || !mounted) return;
     _noNext = true;
+    _gone = true;
     Store.setPosition(widget.item, 0);
+    Store.touch(n);
     _handoff = true;
     final url = widget.urlOf?.call(n) ??
         widget.url.replaceFirst(RegExp(r'[^/]+$'), '${n.id}.${n.ext}');
@@ -923,13 +927,13 @@ class _PlayerState extends State<PlayerScreen> {
   void persist() {
     final p = player.state.position.inSeconds;
     final total = player.state.duration.inSeconds;
-    if (!ready || live || p <= 0) return;
+    if (_gone || !ready || live || p <= 0) return;
     Extras.setDuration(widget.item, total);
     Store.setPosition(widget.item, total > 0 && p > total * 0.92 ? 0 : p, total);
     // Bolum bittiyse "devam" listesinde sonraki bolum one gelsin
     final n = nextItem;
     if (total > 0 && p > total * 0.92 && n != null) {
-      Store.setPosition(n, Store.position(n));
+      Store.touch(n);
     }
   }
 
@@ -1094,7 +1098,12 @@ class _PlayerState extends State<PlayerScreen> {
     }
     if (closed) return;
     if (!live) findIntro();
-    if (!live) autoSub();
+    if (!live && !widget.openTracks) autoSub();
+    if (!live && widget.openTracks) {
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted && !closed) tracks();
+      });
+    }
     if (!live && saved <= 10) {
       setState(() => introShow = true);
       introTimer = Timer(const Duration(seconds: 12), () {

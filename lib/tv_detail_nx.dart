@@ -65,6 +65,8 @@ class TvNetflixDetail extends StatefulWidget {
   final Future<Map<String, List<Item>>> seasons;
   final void Function(Item, bool) onPlay;
   final VoidCallback onTrailer;
+  final void Function(Item) onTracks, onOpen;
+  final Future<List<Item>> Function() similar;
   final Future<dynamic> Function() onFav;
 
   const TvNetflixDetail({
@@ -75,6 +77,9 @@ class TvNetflixDetail extends StatefulWidget {
     required this.seasons,
     required this.onPlay,
     required this.onTrailer,
+    required this.onTracks,
+    required this.onOpen,
+    required this.similar,
     required this.onFav,
     super.key,
   });
@@ -92,6 +97,9 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
   String _logoUrl = '';
   bool _logoChecked = false;
   bool _favBusy = false;
+  String? _lastResume;
+  final FocusNode _epNode = FocusNode();
+  final GlobalKey _secKey = GlobalKey();
 
   @override
   void initState() {
@@ -124,6 +132,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
   @override
   void dispose() {
     _sc.dispose();
+    _epNode.dispose();
     super.dispose();
   }
 
@@ -250,14 +259,101 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
   Item? _resumeEp() {
     final m = _sea;
     if (m == null) return null;
-    Item? first, last;
-    for (final k in _sortedKeys(m)) {
-      for (final e in m[k]!) {
-        first ??= e;
-        if (Store.position(e) > 10) last = e;
-      }
+    final all = <Item>[for (final k in _sortedKeys(m)) ...m[k]!];
+    if (all.isEmpty) return null;
+    final byKey = {for (final e in all) e.key: e};
+    for (final r in Store.recent()) {
+      final e = byKey[r.key];
+      if (e != null) return e;
     }
-    return last ?? first;
+    Item? last;
+    for (final e in all) {
+      if (Store.position(e) > 10) last = e;
+    }
+    return last ?? all.first;
+  }
+
+  String _epLabel(Item? ep) {
+    final m = _sea;
+    if (m == null || ep == null) return '1. Bölümü oynat';
+    final keys = _sortedKeys(m);
+    for (final k in keys) {
+      final n = m[k]!.indexWhere((e) => e.key == ep.key);
+      if (n < 0) continue;
+      if (k == keys.first && n == 0 && Store.position(ep) <= 10) {
+        return '1. Bölümü oynat';
+      }
+      return 'Devam et  S$k:B${n + 1}';
+    }
+    return '1. Bölümü oynat';
+  }
+
+  Future<void> _fav() async {
+    if (_favBusy) return;
+    _favBusy = true;
+    try {
+      await widget.onFav();
+    } finally {
+      _favBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _toEpisodes() {
+    final c = _secKey.currentContext;
+    if (c == null) return;
+    Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 250));
+    _epNode.requestFocus();
+  }
+
+  void _showSimilar() {
+    final list = widget.similar();
+    showDialog<void>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        backgroundColor: TvTheme.p.bgMid,
+        title: const Text('Benzer içerikler'),
+        children: [
+          SizedBox(
+            width: 460,
+            height: 360,
+            child: FutureBuilder<List<Item>>(
+              future: list,
+              builder: (_, sn) {
+                if (sn.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final l = sn.data ?? const <Item>[];
+                if (l.isEmpty) {
+                  return Center(
+                    child: TextButton(
+                      autofocus: true,
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Benzer içerik bulunamadı. Kapat'),
+                    ),
+                  );
+                }
+                return ListView.builder(
+                  itemCount: l.length,
+                  itemBuilder: (_, n) => ListTile(
+                    autofocus: n == 0,
+                    leading: Image.network(l[n].icon,
+                        width: 40,
+                        cacheWidth: 80,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.tv)),
+                    title: Text(l[n].title, maxLines: 1),
+                    onTap: () {
+                      Navigator.pop(c);
+                      widget.onOpen(l[n]);
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   double _progOf(Item it) {
@@ -287,7 +383,15 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
     final h = mq.size.height;
     double s(double v) => v * w / 1280.0;
 
-    final heroH = widget.series ? h * 0.78 : h;
+    final seaMap = _sea;
+    final rs = widget.series ? _resumeEp() : null;
+    if (seaMap != null && rs != null && rs.key != _lastResume) {
+      _lastResume = rs.key;
+      for (final e in seaMap.entries) {
+        if (e.value.any((x) => x.key == rs.key)) _sel = e.key;
+      }
+    }
+    final heroH = h;
     final bgUrl = _backUrl;
     final isBackdrop = _backUrl.isNotEmpty;
 
@@ -408,14 +512,14 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             // Üst satır: sade geri butonu
-                            _NxCircleBtn(
+                            if (!widget.series) _NxCircleBtn(
                               icon: Icons.arrow_back_rounded,
                               size: s(42),
                               iconSize: s(22),
                               onTap: () => Navigator.maybePop(context),
                               onFocus: _scrollTop,
                             ),
-                            SizedBox(height: widget.series ? s(26) : s(48)),
+                            SizedBox(height: widget.series ? 0 : s(48)),
                             // Alt-sol hero bloğu (dikey afiş kutusu yok)
                             _buildHeroInfo(context, i, s, p),
                           ],
@@ -451,7 +555,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
         : (widget.series ? 'DİZİ' : 'FİLM');
 
     final primaryText = widget.series
-        ? (hasResume ? 'Devam et' : '1. Bölümü oynat')
+        ? _epLabel(_resumeEp())
         : (hasResume ? 'Devam et (${_nxFmtPos(pos)})' : 'İzle');
 
     VoidCallback? primaryAction;
@@ -525,7 +629,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                   ),
                   SizedBox(width: s(6)),
                   Text(
-                    'EmreTV  •  $kindLabel',
+                    widget.series ? 'Dizi' : 'EmreTV  •  $kindLabel',
                     style: TextStyle(
                       color: Colors.white.withAlpha(0xD8),
                       fontSize: s(12.5),
@@ -564,7 +668,8 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                 spacing: s(8),
                 runSpacing: s(8),
                 children: [
-                  if (score > 0) ...[
+                  if (widget.series) ..._seriesMeta(year, m, badges, s),
+                  if (!widget.series && score > 0) ...[
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -593,7 +698,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                     ),
                     _dot(s),
                   ],
-                  if (year.isNotEmpty) ...[
+                  if (!widget.series && year.isNotEmpty) ...[
                     Text(
                       year,
                       style: TextStyle(
@@ -604,7 +709,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                     ),
                     if (durTxt.isNotEmpty) _dot(s),
                   ],
-                  if (durTxt.isNotEmpty)
+                  if (!widget.series && durTxt.isNotEmpty)
                     Text(
                       durTxt,
                       style: TextStyle(
@@ -613,9 +718,11 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  for (final g in genres) _glassChip(g, s, p),
-                  for (final b in badges) _glassChip(b, s, p, highlight: true),
-                  ValueListenableBuilder<int>(
+                  if (!widget.series)
+                    for (final g in genres) _glassChip(g, s, p),
+                  if (!widget.series)
+                    for (final b in badges) _glassChip(b, s, p, highlight: true),
+                  if (!widget.series) ValueListenableBuilder<int>(
                     valueListenable: Extras.fpsTick,
                     builder: (_, __, ___) {
                       var fb = Extras.fpsTag(i, m);
@@ -636,7 +743,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                   constraints: BoxConstraints(maxWidth: s(560)),
                   child: Text(
                     plot,
-                    maxLines: 3,
+                    maxLines: widget.series ? 4 : 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white.withAlpha(0xDE),
@@ -650,7 +757,13 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                 ),
               ],
 
-              if (creditsParts.isNotEmpty) ...[
+              if (widget.series) ...[
+                SizedBox(height: s(10)),
+                if (castShort.isNotEmpty) _credit('Oyuncu kadrosu: $castShort', s),
+                if (dir.isNotEmpty) _credit('Yaratıcı: $dir', s),
+              ],
+
+              if (!widget.series && creditsParts.isNotEmpty) ...[
                 SizedBox(height: s(10)),
                 Text(
                   creditsParts.join('   •   '),
@@ -706,8 +819,36 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
 
               SizedBox(height: s(20)),
 
-              // Tema uyumlu hap buton satırı
-              Wrap(
+              if (widget.series) ...[
+                _NxRow(
+                    label: primaryText,
+                    icon: Icons.play_arrow_rounded,
+                    autofocus: true,
+                    s: s,
+                    onTap: primaryAction,
+                    onFocus: _scrollTop),
+                _NxRow(
+                    label: 'Bölümler ve daha fazlası',
+                    icon: Icons.filter_none_rounded,
+                    s: s,
+                    onTap: _toEpisodes,
+                    onFocus: _scrollTop),
+                _NxRow(
+                    label: 'Benzer içerikler',
+                    icon: Icons.grid_view_rounded,
+                    s: s,
+                    onTap: _showSimilar,
+                    onFocus: _scrollTop),
+                _NxRow(
+                    label: 'Seslendirme ve alt yazı',
+                    icon: Icons.subtitles_outlined,
+                    s: s,
+                    onTap: () {
+                      final ep = _resumeEp();
+                      if (ep != null) widget.onTracks(ep);
+                    },
+                    onFocus: _scrollTop),
+              ] else Wrap(
                 spacing: s(12),
                 runSpacing: s(10),
                 children: [
@@ -770,6 +911,39 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
       ),
     );
   }
+
+  List<Widget> _seriesMeta(String year, Map<String, String> m,
+      List<String> badges, double Function(double) s) {
+    final age = (m['age'] ?? m['mpaa_rating'] ?? '').trim();
+    final count =
+        _sea?.values.fold<int>(0, (n, l) => n + l.length) ?? 0;
+    final hd = badges.any((b) {
+      final u = b.toUpperCase();
+      return u.contains('HD') || u.contains('4K');
+    });
+    final st = TextStyle(color: Colors.white70, fontSize: s(16));
+    Widget box(String t) => Container(
+          padding: EdgeInsets.symmetric(horizontal: s(7), vertical: s(1)),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white54),
+            borderRadius: BorderRadius.circular(s(4)),
+          ),
+          child: Text(t, style: st),
+        );
+    return [
+      if (year.isNotEmpty) Text(year, style: st),
+      if (age.isNotEmpty) box(age),
+      if (count > 0) Text('$count Bölüm', style: st),
+      if (hd) box('HD'),
+    ];
+  }
+
+  Widget _credit(String t, double Function(double) s) => Text(
+        t,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: Colors.white54, fontSize: s(13)),
+      );
 
   Widget _titleText(String text, double Function(double) s) => Text(
         text,
@@ -875,6 +1049,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
     final eps = sea[cur] ?? const <Item>[];
 
     return Column(
+      key: _secKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -935,6 +1110,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
               return _NxEpCard(
                 item: ep,
                 thumb: thumb,
+                node: idx == 0 ? _epNode : null,
                 prog: epProg,
                 sub: _nxFmtLeft(epPos, epDur),
                 s: s,
@@ -942,6 +1118,30 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
               );
             },
           ),
+        ),
+        SizedBox(height: s(16)),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: s(56)),
+          child: Wrap(spacing: s(12), children: [
+            _NxBtn(
+                label: 'Baştan başlat',
+                icon: Icons.replay_rounded,
+                s: s,
+                onTap: () {
+                  final ep = _resumeEp();
+                  if (ep != null) widget.onPlay(ep, true);
+                }),
+            _NxBtn(
+                label: 'Fragman',
+                icon: Icons.smart_display_outlined,
+                s: s,
+                onTap: widget.onTrailer),
+            _NxBtn(
+                label: Store.isFavorite(seriesItem) ? 'Favoride' : 'Favori',
+                icon: Icons.star_rounded,
+                s: s,
+                onTap: _fav),
+          ]),
         ),
       ],
     );
@@ -1210,6 +1410,72 @@ class _NxBtnState extends State<_NxBtn> {
   }
 }
 
+class _NxRow extends StatefulWidget {
+  final String label;
+  final IconData icon;
+  final bool autofocus;
+  final double Function(double) s;
+  final VoidCallback? onTap;
+  final VoidCallback onFocus;
+  const _NxRow({
+    required this.label,
+    required this.icon,
+    required this.s,
+    required this.onTap,
+    required this.onFocus,
+    this.autofocus = false,
+  });
+
+  @override
+  State<_NxRow> createState() => _NxRowState();
+}
+
+class _NxRowState extends State<_NxRow> {
+  bool _f = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final fg = _f ? Colors.black : Colors.white;
+    return Focus(
+      autofocus: widget.autofocus,
+      onFocusChange: (v) {
+        if (mounted) setState(() => _f = v);
+        if (v) widget.onFocus();
+      },
+      onKeyEvent: (_, e) {
+        if (e is KeyDownEvent &&
+            (e.logicalKey == LogicalKeyboardKey.select ||
+                e.logicalKey == LogicalKeyboardKey.enter ||
+                e.logicalKey == LogicalKeyboardKey.gameButtonA)) {
+          widget.onTap?.call();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          width: s(460),
+          height: s(44),
+          padding: EdgeInsets.symmetric(horizontal: s(16)),
+          decoration: BoxDecoration(
+            color: _f ? const Color(0xFFE6E6E6) : Colors.transparent,
+            borderRadius: BorderRadius.circular(s(6)),
+          ),
+          child: Row(children: [
+            Icon(widget.icon, color: fg, size: s(24)),
+            SizedBox(width: s(18)),
+            Text(widget.label,
+                style: TextStyle(
+                    color: fg, fontSize: s(17), fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _NxSeasonTab extends StatefulWidget {
   final String label;
   final bool active;
@@ -1315,7 +1581,9 @@ class _NxEpCard extends StatefulWidget {
   final String sub;
   final double Function(double) s;
   final VoidCallback onTap;
+  final FocusNode? node;
   const _NxEpCard({
+    this.node,
     required this.item,
     required this.thumb,
     required this.prog,
@@ -1342,6 +1610,7 @@ class _NxEpCardState extends State<_NxEpCard> {
     final ch = cw * 9 / 16;
 
     return Focus(
+      focusNode: widget.node,
       onFocusChange: (v) {
         if (mounted) setState(() => _f = v);
         if (v) {

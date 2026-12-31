@@ -407,7 +407,14 @@ class _DetailState extends State<DetailScreen> {
     return {};
   }
 
-  Future<void> play(Item i, {bool restart = false}) async {
+  Future<List<Item>> similar() async {
+    final cat = (await info)['category_id'] ?? '';
+    if (cat.isEmpty) return const [];
+    final l = await widget.x.items(Kind.series, cat);
+    return l.where((e) => e.id != widget.item.id).take(30).toList();
+  }
+
+  Future<void> play(Item i, {bool restart = false, bool openTracks = false}) async {
     if (restart) Store.setPosition(i, 0);
     List<Item> q = const [];
     if (series) {
@@ -423,7 +430,8 @@ class _DetailState extends State<DetailScreen> {
                 PlayerScreen(widget.x.url(i), i,
                 queue: q,
                 urlOf: widget.x.url,
-                seriesTitle: series ? widget.item.title : null)));
+                seriesTitle: series ? widget.item.title : null,
+                openTracks: openTracks)));
     if (mounted) setState(() {});
   }
 
@@ -466,6 +474,9 @@ class _DetailState extends State<DetailScreen> {
       info: info,
       seasons: seasons,
       onPlay: (e, r) => play(e, restart: r),
+      onTracks: (e) => play(e, openTracks: true),
+      similar: similar,
+      onOpen: (e) => openItem(context, widget.x, e),
       onTrailer: trailer,
       onFav: () => Store.toggle(widget.item));
 

@@ -106,6 +106,13 @@ class Store {
         'recent', l.take(20).map((r) => jsonEncode(r.toJson())).toList());
   }
 
+  static void touch(Item i) {
+    final l = recent()..removeWhere((r) => r.key == i.key);
+    l.insert(0, i);
+    prefs.setStringList(
+        'recent', l.take(20).map((r) => jsonEncode(r.toJson())).toList());
+  }
+
   static Future<void> removeRecent(Item i) async {
     final l = recent()..removeWhere((r) => r.key == i.key);
     await prefs.remove('pos_${i.key}');
