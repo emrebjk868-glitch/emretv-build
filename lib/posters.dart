@@ -497,187 +497,476 @@ class _DetailState extends State<DetailScreen> {
     return r > 0 ? '$r dk' : '';
   }
 
+  String? _mobSel;
+  String? _mobLastResume;
+  Future<List<Item>>? _mobSimF;
+
+  List<String> _mobSortedKeys(Map<String, List<Item>> m) {
+    final k = m.keys.toList();
+    k.sort((a, b) {
+      final na = int.tryParse(a.trim());
+      final nb = int.tryParse(b.trim());
+      if (na != null && nb != null) return na.compareTo(nb);
+      return a.compareTo(b);
+    });
+    return k;
+  }
+
+  Item? _mobResumeEp(Map<String, List<Item>> m) {
+    final all = <Item>[for (final k in _mobSortedKeys(m)) ...m[k]!];
+    if (all.isEmpty) return null;
+    final byKey = {for (final e in all) e.key: e};
+    for (final r in Store.recent()) {
+      final e = byKey[r.key];
+      if (e != null) return e;
+    }
+    Item? last;
+    for (final e in all) {
+      if (Store.position(e) > 10) last = e;
+    }
+    return last ?? all.first;
+  }
+
+  String _mobSeasonOf(Map<String, List<Item>> m, Item? ep) {
+    final keys = _mobSortedKeys(m);
+    if (keys.isEmpty) return '';
+    if (ep != null) {
+      for (final k in keys) {
+        if (m[k]!.any((e) => e.key == ep.key)) return k;
+      }
+    }
+    return keys.first;
+  }
+
+  String _mobEpLabel(Map<String, List<Item>> m, Item? ep) {
+    if (ep == null) return '1. Bölümü oynat';
+    final keys = _mobSortedKeys(m);
+    for (final k in keys) {
+      final n = m[k]!.indexWhere((e) => e.key == ep.key);
+      if (n < 0) continue;
+      if (k == keys.first && n == 0 && Store.position(ep) <= 10) {
+        return '1. Bölümü oynat';
+      }
+      return 'Devam et  S$k:B${n + 1}';
+    }
+    return '1. Bölümü oynat';
+  }
+
+  Widget _mobAction(IconData icon, String label, VoidCallback onTap,
+      {bool active = false}) {
+    final c = active ? TvTheme.p.mark : Colors.white;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: active
+                      ? TvTheme.p.mark.withOpacity(0.18)
+                      : Colors.white.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: active ? TvTheme.p.mark : Colors.white12,
+                  ),
+                ),
+                child: Icon(icon, size: 20, color: c),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? TvTheme.p.mark : Colors.white70,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _mobileBuild(BuildContext context) {
     final i = widget.item;
     final pos = Store.position(i);
     final fav = Store.isFavorite(i);
     final mq = MediaQuery.of(context);
-    final posterH = (mq.size.height * 0.38).clamp(200.0, 340.0).toDouble();
+    final heroH = (mq.size.height * 0.42).clamp(260.0, 380.0).toDouble();
+    final bgCol = TvTheme.p.bg;
+    if (series) _mobSimF ??= similar();
+
     Widget plain(String t, {Color c = Colors.white70, double fs = 14}) =>
         Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(t, style: TextStyle(color: c, fontSize: fs, height: 1.4)));
+
     return Scaffold(
-        backgroundColor: Colors.black,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            actions: [
-              if (!episode)
-                IconButton(
-                    icon: Icon(fav ? Icons.star : Icons.star_border),
-                    onPressed: () async {
-                      await Store.toggle(i);
-                      if (mounted) setState(() {});
-                    })
-            ]),
-        body: Stack(children: [
-          if (i.icon.isNotEmpty)
-            Positioned.fill(
-                child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                    child: Image.network(i.icon,
-                        fit: BoxFit.cover,
-                        cacheWidth: 240,
-                        errorBuilder: (_, __, ___) => const SizedBox()))),
-          Positioned.fill(
-              child: DecoratedBox(
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withOpacity(0.30),
-                            Colors.black.withOpacity(0.80),
-                            Colors.black
-                          ],
-                          stops: const [0.0, 0.55, 1.0])))),
-          ListView(
-              padding: EdgeInsets.fromLTRB(
-                  18, mq.padding.top + kToolbarHeight + 4, 18, 32),
+      backgroundColor: bgCol,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: FutureBuilder<Map<String, String>>(
+        future: info,
+        builder: (_, infoSnap) {
+          final m = infoSnap.data ?? <String, String>{};
+          final rawBack = RegExp(r'https?://[^,\]\s"]+')
+                  .firstMatch(m['backdrop_path'] ?? '')
+                  ?.group(0) ??
+              '';
+          final heroUrl = rawBack.isNotEmpty ? rawBack : i.icon;
+          final yr = Extras.year(i) > 0
+              ? '${Extras.year(i)}'
+              : _first4('${m['releasedate'] ?? m['releaseDate'] ?? ''}');
+          final dur = _dur(m);
+          final g = (m['genre'] ?? '').split(RegExp(r'[,/]')).first.trim();
+          final r = double.tryParse(m['rating'] ?? '') ?? i.score.toDouble();
+          String v(String k) => m[k] ?? '';
+
+          Widget buildHeader(Map<String, List<Item>>? sea) {
+            final resumeEp = sea != null ? _mobResumeEp(sea) : null;
+            final resumePos = resumeEp != null ? Store.position(resumeEp) : 0;
+            final primaryTarget = series ? resumeEp : i;
+            final primaryLabel = series
+                ? _mobEpLabel(sea ?? const {}, resumeEp)
+                : (pos > 10 ? 'Devam et (${time(pos)})' : 'İzle');
+            final canRestart = series ? resumePos > 10 : pos > 10;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (i.icon.isNotEmpty)
-                  Center(
-                      child: Container(
-                          decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                    color: TvTheme.p.mark.withAlpha(0x66),
-                                    blurRadius: 28,
-                                    offset: Offset(0, 8))
-                              ]),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: Image.network(i.icon,
-                                  height: posterH,
-                                  cacheWidth: 540,
-                                  errorBuilder: (_, __, ___) =>
-                                      SizedBox(height: posterH))))),
-                const SizedBox(height: 18),
-                Text(episode ? i.name : i.title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 12),
-                FutureBuilder<Map<String, String>>(
-                    future: info,
-                    builder: (_, s) {
-                      final m = s.data ?? <String, String>{};
-                      final yr = Extras.year(i) > 0
-                          ? '${Extras.year(i)}'
-                          : _first4(
-                              '${m['releasedate'] ?? m['releaseDate'] ?? ''}');
-                      final dur = _dur(m);
-                      final g = (m['genre'] ?? '')
-                          .split(RegExp(r'[,/]'))
-                          .first
-                          .trim();
-                      final r = double.tryParse(m['rating'] ?? '') ??
-                          i.score.toDouble();
-                      return Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (r > 0)
-                              UiPill(r.toStringAsFixed(1), icon: Icons.star),
-                            if (yr.isNotEmpty)
-                              UiPill(yr, icon: Icons.calendar_today),
-                            if (dur.isNotEmpty)
-                              UiPill(dur, icon: Icons.schedule),
-                            if (g.isNotEmpty) UiPill(g),
-                            for (final b in Extras.badges(i)) UiPill(b),
-                          ]);
-                    }),
-                const SizedBox(height: 18),
-                if (!series) ...[
-                  izleBtn(onPressed: () => play(i), label: Text(pos > 10 ? 'Devam et (${time(pos)})' : 'İzle',
+                SizedBox(
+                  height: heroH,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (heroUrl.isNotEmpty)
+                        Image.network(
+                          heroUrl,
+                          fit: BoxFit.cover,
+                          cacheWidth: 960,
+                          alignment: const Alignment(0, -0.25),
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) =>
+                              DecoratedBox(decoration: TvTheme.bgDeco),
+                        )
+                      else
+                        DecoratedBox(decoration: TvTheme.bgDeco),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.45, 0.85, 1.0],
+                            colors: [
+                              bgCol.withOpacity(0.35),
+                              Colors.transparent,
+                              bgCol.withOpacity(0.78),
+                              bgCol,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        episode ? i.name : i.title,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (r > 0)
+                            UiPill(r.toStringAsFixed(1), icon: Icons.star),
+                          if (yr.isNotEmpty)
+                            UiPill(yr, icon: Icons.calendar_today),
+                          if (dur.isNotEmpty) UiPill(dur, icon: Icons.schedule),
+                          if (g.isNotEmpty) UiPill(g),
+                          for (final b in Extras.badges(i)) UiPill(b),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      izleBtn(
+                        onPressed: () {
+                          if (primaryTarget != null) play(primaryTarget);
+                        },
+                        label: Text(
+                          primaryLabel,
                           style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w700)), full: true),
-                  if (pos > 10)
-                    TextButton(
-                        onPressed: () => play(i, restart: true),
-                        child: const Text('Baştan başlat')),
-                ],
-                if (!episode)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: fragBtn(onPressed: trailer, label: const Text('Fragman'), full: true)),
-                FutureBuilder<Map<String, String>>(
-                    future: info,
-                    builder: (_, s) {
-                      final m = s.data ?? <String, String>{};
-                      String v(String k) => m[k] ?? '';
-                      return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (v('plot').isNotEmpty) plain(v('plot')),
-                            if (v('director').isNotEmpty)
-                              plain('Yönetmen: ${v('director')}',
-                                  c: Colors.white54, fs: 13),
-                            if (v('cast').isNotEmpty)
-                              plain('Oyuncular: ${v('cast')}',
-                                  c: Colors.white54, fs: 13),
-                          ]);
-                    }),
-                if (series)
-                  FutureBuilder<Map<String, List<Item>>>(
-                      future: seasons,
-                      builder: (_, s) {
-                        if (s.hasError) {
-                          return const Padding(
-                              padding: EdgeInsets.only(top: 16),
-                              child: Text('Bölümler yüklenemedi'));
-                        }
-                        if (!s.hasData) {
-                          return const Padding(
-                              padding: EdgeInsets.only(top: 24),
-                              child:
-                                  SkeletonGrid());
-                        }
-                        return Container(
-                            margin: const EdgeInsets.only(top: 16),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        full: true,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (canRestart && primaryTarget != null)
+                            _mobAction(
+                              Icons.replay_rounded,
+                              'Baştan',
+                              () => play(primaryTarget, restart: true),
+                            ),
+                          if (!episode)
+                            _mobAction(
+                              Icons.play_circle_outline_rounded,
+                              'Fragman',
+                              trailer,
+                            ),
+                          if (series && resumeEp != null)
+                            _mobAction(
+                              Icons.subtitles_outlined,
+                              'Ses & Alt',
+                              () => play(resumeEp, openTracks: true),
+                            ),
+                          if (!episode)
+                            _mobAction(
+                              fav ? Icons.star_rounded : Icons.star_border_rounded,
+                              fav ? 'Favoride' : 'Favori',
+                              () async {
+                                await Store.toggle(i);
+                                if (mounted) setState(() {});
+                              },
+                              active: fav,
+                            ),
+                        ],
+                      ),
+                      if (v('plot').isNotEmpty) plain(v('plot')),
+                      if (v('director').isNotEmpty)
+                        plain('Yönetmen: ${v('director')}',
+                            c: Colors.white54, fs: 13),
+                      if (v('cast').isNotEmpty)
+                        plain('Oyuncular: ${v('cast')}',
+                            c: Colors.white54, fs: 13),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+
+          if (!series) {
+            return ListView(
+              padding: EdgeInsets.only(bottom: mq.padding.bottom + 28),
+              children: [buildHeader(null)],
+            );
+          }
+
+          return FutureBuilder<Map<String, List<Item>>>(
+            future: seasons,
+            builder: (_, seaSnap) {
+              final sea = seaSnap.data;
+              List<String> keys = const [];
+              String sel = '';
+              List<Item> eps = const [];
+              if (sea != null && sea.isNotEmpty) {
+                keys = _mobSortedKeys(sea);
+                final res = _mobResumeEp(sea);
+                if (res != null && res.key != _mobLastResume) {
+                  _mobLastResume = res.key;
+                  _mobSel = _mobSeasonOf(sea, res);
+                }
+                if (_mobSel == null || !sea.containsKey(_mobSel)) {
+                  _mobSel = _mobSeasonOf(sea, res);
+                }
+                sel = _mobSel!;
+                eps = sea[sel] ?? const [];
+              }
+
+              return ListView(
+                padding: EdgeInsets.only(bottom: mq.padding.bottom + 32),
+                children: [
+                  buildHeader(sea),
+                  const SizedBox(height: 18),
+                  if (seaSnap.hasError)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: Text('Bölümler yüklenemedi'),
+                    )
+                  else if (sea == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: SkeletonGrid(),
+                    )
+                  else if (keys.isNotEmpty) ...[
+                    SizedBox(
+                      height: 40,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: keys.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (_, idx) {
+                          final sk = keys[idx];
+                          final active = sk == sel;
+                          return ChoiceChip(
+                            label: Text('Sezon $sk'),
+                            selected: active,
+                            selectedColor: TvTheme.p.mark.withOpacity(0.24),
+                            backgroundColor: Colors.white.withOpacity(0.06),
+                            side: BorderSide(
+                              color: active ? TvTheme.p.mark : Colors.white12,
+                            ),
+                            labelStyle: TextStyle(
+                              color: active ? TvTheme.p.mark : Colors.white70,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            onSelected: (_) => setState(() => _mobSel = sk),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (var n = 0; n < eps.length; n++)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => play(eps[n]),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.06),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: Colors.white10)),
-                            child: ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: Column(children: [
-                                  for (final season in s.data!.entries)
-                                    ExpansionTile(
-                                        shape: const Border(),
-                                        collapsedShape: const Border(),
-                                        title: Text('Sezon ${season.key}'),
-                                        children: [
-                                          for (final e in season.value)
-                                            ListTile(
-                                                title: Text(e.name),
-                                                leading: const Icon(
-                                                    Icons.play_arrow),
-                                                subtitle: Store.position(e) > 10
-                                                    ? Text(
-                                                        'Kaldığın yer: ${time(Store.position(e))}')
-                                                    : null,
-                                                onTap: () => play(e))
-                                        ])
-                                ])));
-                      }),
-              ]),
-        ]));
+                              color: Colors.white.withOpacity(0.05),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white10),
+                            ),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: SizedBox(
+                                    width: 112,
+                                    height: 64,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (eps[n].icon.isNotEmpty)
+                                          Image.network(
+                                            eps[n].icon,
+                                            fit: BoxFit.cover,
+                                            cacheWidth: 320,
+                                            errorBuilder: (_, __, ___) =>
+                                                ColoredBox(color: TvTheme.p.surface),
+                                          )
+                                        else
+                                          ColoredBox(color: TvTheme.p.surface),
+                                        const Center(
+                                          child: Icon(
+                                            Icons.play_circle_fill_rounded,
+                                            color: Colors.white70,
+                                            size: 28,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        eps[n].name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      if (Store.position(eps[n]) > 10)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: Text(
+                                            'Kaldığın yer: ${time(Store.position(eps[n]))}',
+                                            style: TextStyle(
+                                              color: TvTheme.p.mark,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                  FutureBuilder<List<Item>>(
+                    future: _mobSimF,
+                    builder: (_, simSnap) {
+                      final sim = simSnap.data ?? const <Item>[];
+                      if (sim.isEmpty) return const SizedBox();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
+                            child: Text(
+                              'Benzer içerikler',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            height: 185,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              itemCount: sim.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (_, idx) => SizedBox(
+                                width: 118,
+                                child: Poster(
+                                  sim[idx],
+                                  () => openItem(context, widget.x, sim[idx]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 
   Widget _tvBuild(BuildContext context) {
