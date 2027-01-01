@@ -629,7 +629,7 @@ class _TvNetflixDetailState extends State<TvNetflixDetail> {
                   ),
                   SizedBox(width: s(6)),
                   Text(
-                    widget.series ? 'Dizi' : 'EmreTV  •  $kindLabel',
+                    widget.series ? 'EmreTV  •  Dizi' : 'EmreTV  •  $kindLabel',
                     style: TextStyle(
                       color: Colors.white.withAlpha(0xD8),
                       fontSize: s(12.5),
