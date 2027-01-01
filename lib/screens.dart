@@ -68,17 +68,17 @@ class _LoginState extends State<LoginScreen> {
             filled: true,
             fillColor: const Color(0x14FFFFFF),
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
             border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(14),
                 borderSide: const BorderSide(color: Color(0x26FFFFFF))),
             enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(14),
                 borderSide: const BorderSide(color: Color(0x26FFFFFF))),
             focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(14),
                 borderSide:
-                    BorderSide(color: TvTheme.p.mark, width: 1.4)))));
+                    BorderSide(color: TvTheme.p.mark, width: 1.2)))));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -368,19 +368,20 @@ class _HomeState extends State<HomeScreen> {
 
   Widget brand() => Row(mainAxisSize: MainAxisSize.min, children: [
         Image.asset('assets/logo.png',
-            height: 34, errorBuilder: (_, __, ___) => const SizedBox()),
+            height: 28, errorBuilder: (_, __, ___) => const SizedBox()),
         const SizedBox(width: 8),
-        Text.rich(TextSpan(children: [
-          const TextSpan(
-              text: 'Emre',
-              style:
-                  TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5)),
-          TextSpan(
-              text: 'TV',
-              style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: TvTheme.p.mark)),
-        ])),
+        Text.rich(
+            TextSpan(children: [
+              const TextSpan(
+                  text: 'Emre',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+              TextSpan(
+                  text: 'TV',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w900, color: TvTheme.p.mark)),
+            ]),
+            style: const TextStyle(fontSize: 19)),
       ]);
 
   @override
@@ -398,22 +399,50 @@ backgroundColor: Colors.transparent,
           appBar: AppBar(
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
-              title: tab == 0 ? brand() : Text(titles[tab]),
+              title: tab == 0
+                  ? brand()
+                  : Text(titles[tab],
+                      style: const TextStyle(
+                          fontSize: 18.5, fontWeight: FontWeight.w700)),
               actions: [
                 IconButton(
                     tooltip: 'Film / dizi ara',
-                    icon: const Icon(Icons.search),
+                    style: tab == 0
+                        ? IconButton.styleFrom(
+                            backgroundColor: Colors.black.withOpacity(0.32),
+                            side: const BorderSide(
+                                color: Colors.white12, width: 0.8),
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero)
+                        : null,
+                    icon: const Icon(Icons.search_rounded, size: 20),
                     onPressed: () async {
                       await openSearch(context);
                       if (mounted) setState(() {});
                     }),
                 IconButton(
                     tooltip: 'Ayarlar',
-                    icon: const Icon(Icons.settings),
+                    style: tab == 0
+                        ? IconButton.styleFrom(
+                            backgroundColor: Colors.black.withOpacity(0.32),
+                            side: const BorderSide(
+                                color: Colors.white12, width: 0.8),
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero)
+                        : null,
+                    icon: const Icon(Icons.settings_outlined, size: 20),
                     onPressed: settings),
                 IconButton(
                     tooltip: 'Çıkış',
-                    icon: const Icon(Icons.logout),
+                    style: tab == 0
+                        ? IconButton.styleFrom(
+                            backgroundColor: Colors.black.withOpacity(0.32),
+                            side: const BorderSide(
+                                color: Colors.white12, width: 0.8),
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero)
+                        : null,
+                    icon: const Icon(Icons.logout_rounded, size: 20),
                     onPressed: () async {
                       final ok = await showDialog<bool>(
                         context: context,
@@ -731,12 +760,21 @@ class FancyNav extends StatelessWidget {
   const FancyNav(this.index, this.onTap, {this.pc, super.key});
 
   static const items = [
-    (Icons.new_releases, 'Yeni'),
-    (Icons.live_tv, 'Canlı'),
-    (Icons.movie, 'Film'),
-    (Icons.video_library, 'Dizi'),
-    (Icons.star, 'Favori'),
-    (Icons.explore, 'Keşfet'),
+    (Icons.new_releases_rounded, 'Yeni'),
+    (Icons.live_tv_rounded, 'Canlı'),
+    (Icons.movie_rounded, 'Film'),
+    (Icons.video_library_rounded, 'Dizi'),
+    (Icons.star_rounded, 'Favori'),
+    (Icons.explore_rounded, 'Keşfet'),
+  ];
+
+  static const _offIcons = [
+    Icons.new_releases_outlined,
+    Icons.live_tv_rounded,
+    Icons.movie_outlined,
+    Icons.video_library_outlined,
+    Icons.star_outline_rounded,
+    Icons.explore_outlined,
   ];
 
   double _pos() {
@@ -753,22 +791,28 @@ class FancyNav extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
       top: false,
       child: Container(
-          margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
+              borderRadius: BorderRadius.circular(26),
               boxShadow: [
-                BoxShadow(color: TvTheme.p.mark.withAlpha(0x55), blurRadius: 18)
+                BoxShadow(color: TvTheme.p.mark.withAlpha(0x26), blurRadius: 14),
+                const BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 4)),
               ]),
           child: ClipRRect(
-              borderRadius: BorderRadius.circular(30),
+              borderRadius: BorderRadius.circular(26),
               child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: Container(
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                          color: TvTheme.p.hudA.withAlpha(0xB3),
-                          borderRadius: BorderRadius.circular(30),
-                          border: Border.all(color: Colors.white12)),
+                          color: TvTheme.p.hudA.withAlpha(0xC2),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(
+                              color: Colors.white.withOpacity(0.10),
+                              width: 0.9)),
                       child: LayoutBuilder(
                           builder: (_, cs) => AnimatedBuilder(
                               animation: pc ?? const AlwaysStoppedAnimation(0),
@@ -780,7 +824,7 @@ class FancyNav extends StatelessWidget {
     final frac = p - p.floorToDouble();
     final stretch = math.sin(math.pi * frac) * w * 0.55;
     return SizedBox(
-        height: 52,
+        height: 54,
         child: Stack(children: [
           Positioned(
               left: p * w - stretch / 2,
@@ -796,8 +840,9 @@ class FancyNav extends StatelessWidget {
                             _pc(p, 0),
                             _pc(p, 1)
                           ]),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: _pc(p, 0).withOpacity(0.5)),
+                      borderRadius: BorderRadius.circular(21),
+                      border: Border.all(
+                          color: _pc(p, 0).withOpacity(0.50), width: 0.9),
                       boxShadow: [
                         BoxShadow(
                             color: _pc(p, 0).withOpacity(0.28),
@@ -818,9 +863,9 @@ class FancyNav extends StatelessWidget {
     return Color.lerp(Color(_navT[a][k]), Color(_navT[b][k]), (p - a).toDouble())!;
   }
   Widget _cell(int i, double t) {
-    // Yeni: seçili değilken altın sarısı (dikkat çeker), seçiliyken koyu
+    // Her sekmenin kendine özel rengi (_soft ve _navT) birebir korunur.
     final on = Color(_soft[i]);
-    
+
     return Focus(
       onKeyEvent: (n, e) {
         if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.select) { onTap(i); return KeyEventResult.handled; }
@@ -828,28 +873,30 @@ class FancyNav extends StatelessWidget {
       },
       child: Builder(builder: (ctx) {
         final f = Focus.of(ctx).hasFocus;
-      final off = Theme.of(ctx).colorScheme.onSurfaceVariant;
+        final off = Theme.of(ctx).colorScheme.onSurfaceVariant;
         return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onTap(i),
       child: Container(
-          decoration: f ? BoxDecoration(border: Border.all(color: Colors.white, width: 2), borderRadius: BorderRadius.circular(24)) : null,
+          decoration: f ? BoxDecoration(border: Border.all(color: Colors.white, width: 2), borderRadius: BorderRadius.circular(21)) : null,
           child: SizedBox(
-          height: 52,
+          height: 54,
           child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Transform.scale(
-                scale: 1 + 0.22 * t,
-                child: Icon(items[i].$1,
-                    size: 24,
+                scale: 1 + 0.10 * t,
+                child: Icon(t > 0.5 ? items[i].$1 : _offIcons[i],
+                    size: 21,
                     color: Color.lerp(off, on, t))),
             const SizedBox(height: 3),
             Text(items[i].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 10 + t,
+                    fontSize: 10 + 0.6 * t,
                     fontWeight: t > 0.5 ? FontWeight.w600 : FontWeight.w400,
-                    letterSpacing: 0.2,
+                    letterSpacing: 0.15,
                     color: Color.lerp(off, on, t))),
           ]))));
       }));

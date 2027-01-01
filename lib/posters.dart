@@ -40,7 +40,9 @@ class Poster extends StatelessWidget {
                       child: Container(
                           decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white10),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.08),
+                                  width: 0.8),
                               boxShadow: const [
                                 BoxShadow(
                                     color: Color(0x66000000),
@@ -188,25 +190,28 @@ class _NewState extends State<NewScreen> {
 
   Widget heroes(List<Item> l) {
     heroCount = l.length;
+    final h = (MediaQuery.of(context).size.height * 0.54)
+        .clamp(380.0, 480.0)
+        .toDouble();
     return Column(children: [
       SizedBox(
-          height: 470,
+          height: h,
           child: PageView.builder(
               controller: pc,
               itemCount: l.length,
               onPageChanged: (p) => setState(() => page = p),
-              itemBuilder: (_, k) => hero(l[k]))),
+              itemBuilder: (_, k) => hero(l[k], h))),
       const SizedBox(height: 6),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         for (var k = 0; k < l.length; k++)
           AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.all(3),
-              width: k == page ? 18 : 6,
-              height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 3),
+              width: k == page ? 16 : 5,
+              height: 4,
               decoration: BoxDecoration(
                   color: k == page ? TvTheme.p.mark : Colors.white24,
-                  borderRadius: BorderRadius.circular(3))),
+                  borderRadius: BorderRadius.circular(2))),
       ]),
     ]);
   }
@@ -241,17 +246,17 @@ class _NewState extends State<NewScreen> {
     if (mounted) setState(() {});
   }
 
-  Widget hero(Item i) => InkWell(
+  Widget hero(Item i, [double h = 440]) => InkWell(
     onTap: () => open(i),
     child: SizedBox(
-      height: 470,
+      height: h,
       width: double.infinity,
       child: Stack(fit: StackFit.expand, children: [
         heroBg(i.icon),
         Positioned(
             left: 16,
             right: 16,
-            bottom: 28,
+            bottom: 22,
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -259,10 +264,25 @@ class _NewState extends State<NewScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.bold)),
-                  Text(i.details,
-                      style: const TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 10),
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                          letterSpacing: -0.2,
+                          shadows: [
+                            Shadow(
+                                color: Color(0xAA000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 2))
+                          ])),
+                  if (i.details.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(i.details,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12.5, color: Colors.white70)),
+                  ],
+                  const SizedBox(height: 11),
                   heroBtn(onTap: () => open(i)),
                 ])),
       ]),
@@ -294,23 +314,32 @@ class _NewState extends State<NewScreen> {
 
   Widget allLink(String t, Future<List<Item>> Function() f, int sort) =>
       TextButton(
+          style: TextButton.styleFrom(
+              foregroundColor: TvTheme.p.soft,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              textStyle: const TextStyle(
+                  fontSize: 12.5, fontWeight: FontWeight.w600)),
           onPressed: () => Navigator.push(
               context, UiX.route(AllScreen(widget.x, t, f(), sort))),
           child: const Text('Tümü'));
 
   Widget title(String t) => Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 6),
       child: Row(children: [
-        AccentBar(h: 18),
+        const AccentBar(h: 16),
         const SizedBox(width: 8),
         Text(t,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1)),
       ]));
 
   Widget section(String t, Widget child, {Widget? action}) => Container(
-      margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-      padding: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(),
+      margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      padding: const EdgeInsets.only(bottom: 8),
+      decoration: const BoxDecoration(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [Expanded(child: title(t)), if (action != null) action]),
         child,
@@ -351,9 +380,12 @@ class _NewState extends State<NewScreen> {
             IconButton(
               tooltip: 'Güncelle',
               style: IconButton.styleFrom(
-                  backgroundColor: Colors.white10,
-                  foregroundColor: TvTheme.p.soft),
-              icon: const Icon(Icons.refresh, size: 20),
+                  minimumSize: const Size(34, 34),
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Colors.white.withOpacity(0.08),
+                  foregroundColor: TvTheme.p.soft,
+                  side: const BorderSide(color: Colors.white12, width: 0.8)),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
               onPressed: refreshAll)])),
       if (recent.isNotEmpty)
         section('İzlemeye devam et', strip(recent, removable: true, big: true),
@@ -367,7 +399,7 @@ class _NewState extends State<NewScreen> {
           action: allLink('Yeni eklenen filmler', () => allMovies, 0)),
       section('Yeni eklenen / güncellenen diziler', remote(series),
           action: allLink('Diziler', () => widget.x.items(Kind.series), 0)),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
     ]));
   }
 }
@@ -565,27 +597,30 @@ class _DetailState extends State<DetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
                   color: active
                       ? TvTheme.p.mark.withOpacity(0.18)
-                      : Colors.white.withOpacity(0.08),
+                      : Colors.white.withOpacity(0.06),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: active ? TvTheme.p.mark : Colors.white12,
+                    color: active
+                        ? TvTheme.p.mark
+                        : Colors.white.withOpacity(0.10),
+                    width: 0.9,
                   ),
                 ),
-                child: Icon(icon, size: 20, color: c),
+                child: Icon(icon, size: 19, color: c),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: active ? TvTheme.p.mark : Colors.white70,
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -690,7 +725,7 @@ class _DetailState extends State<DetailScreen> {
                       Text(
                         episode ? i.name : i.title,
                         style: const TextStyle(
-                          fontSize: 24,
+                          fontSize: 22,
                           fontWeight: FontWeight.w800,
                           height: 1.15,
                         ),
@@ -709,7 +744,7 @@ class _DetailState extends State<DetailScreen> {
                           for (final b in Extras.badges(i)) UiPill(b),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       izleBtn(
                         onPressed: () {
                           if (primaryTarget != null) play(primaryTarget);
@@ -717,7 +752,7 @@ class _DetailState extends State<DetailScreen> {
                         label: Text(
                           primaryLabel,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -815,7 +850,7 @@ class _DetailState extends State<DetailScreen> {
                     )
                   else if (keys.isNotEmpty) ...[
                     SizedBox(
-                      height: 40,
+                      height: 36,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
