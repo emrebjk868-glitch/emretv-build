@@ -103,14 +103,14 @@ class Store {
     final l = recent()..removeWhere((r) => r.key == i.key);
     if (sec > 0) l.insert(0, i);
     prefs.setStringList(
-        'recent', l.take(20).map((r) => jsonEncode(r.toJson())).toList());
+        'recent', l.take(100).map((r) => jsonEncode(r.toJson())).toList());
   }
 
   static void touch(Item i) {
     final l = recent()..removeWhere((r) => r.key == i.key);
     l.insert(0, i);
     prefs.setStringList(
-        'recent', l.take(20).map((r) => jsonEncode(r.toJson())).toList());
+        'recent', l.take(100).map((r) => jsonEncode(r.toJson())).toList());
   }
 
   static Future<void> removeRecent(Item i) async {
