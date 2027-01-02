@@ -416,6 +416,130 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailState extends State<DetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _resolveParentIfNeeded(); });
+  }
+
+  static Xtream? _serListX;
+  static Future<List<Item>>? _serListFut;
+
+  static Future<List<Item>> _allSeriesOf(Xtream x) async {
+    if (!identical(_serListX, x) || _serListFut == null) {
+      _serListX = x;
+      _serListFut = x.items(Kind.series).timeout(const Duration(seconds: 12));
+    }
+    try {
+      final list = await _serListFut!;
+      if (list.isEmpty) _serListFut = null;
+      return list;
+    } catch (_) {
+      _serListFut = null;
+      return const [];
+    }
+  }
+
+  static String _normSeriesKey(String t) {
+    final b = StringBuffer();
+    for (final r in t.runes) {
+      if ((r >= 97 && r <= 122) || (r >= 48 && r <= 57)) {
+        b.writeCharCode(r);
+      } else if (r >= 65 && r <= 90) {
+        b.writeCharCode(r + 32);
+      } else {
+        switch (r) {
+          case 0x130: case 0x131: case 0xEE: case 0xCE: b.write('i'); break;
+          case 0x11E: case 0x11F: b.write('g'); break;
+          case 0xDC: case 0xFC: b.write('u'); break;
+          case 0x15E: case 0x15F: b.write('s'); break;
+          case 0xD6: case 0xF6: b.write('o'); break;
+          case 0xC7: case 0xE7: b.write('c'); break;
+          case 0xE2: case 0xC2: b.write('a'); break;
+          case 0xFB: case 0xDB: b.write('u'); break;
+        }
+      }
+    }
+    return b.toString();
+  }
+
+  static String _stripMeta(String t) => t
+      .replaceAll(RegExp(r'\s*\([^)]*\)'), '')
+      .replaceAll(RegExp(r'\s*\[[^\]]*\]'), '')
+      .trim();
+
+  static Set<String> _epShowKeys(Item ep) {
+    final out = <String>{};
+    final epRx = RegExp(r'\s*[-–—|:]?\s*[Ss]\d{1,2}\s*[Ee]\d{1,3}');
+    final bolRx = RegExp(r'\s*[-–—|:]\s*\d+\s*\.?\s*B[oö]l[uü]m', caseSensitive: false);
+    final t = ep.title.trim();
+    if (t.isEmpty) return out;
+    var part = t.split(epRx).first.trim();
+    if (part == t) part = t.split(bolRx).first.trim();
+    final k1 = _normSeriesKey(part);
+    final k2 = _normSeriesKey(_stripMeta(part));
+    if (k1.length >= 2) out.add(k1);
+    if (k2.length >= 2) out.add(k2);
+    return out;
+  }
+
+  Future<void> _resolveParentIfNeeded() async {
+    if (!episode) return;
+    final cached = Store.parentSeries(widget.item);
+    if (cached != null) {
+      _openResolvedSeries(cached);
+      return;
+    }
+    final keys = _epShowKeys(widget.item);
+    if (keys.isEmpty) return;
+    final all = await _allSeriesOf(widget.x);
+    if (!mounted || all.isEmpty) return;
+    final exact = <Item>[];
+    final loose = <Item>[];
+    for (final c in all) {
+      final kt = _normSeriesKey(c.title);
+      final ks = _normSeriesKey(_stripMeta(c.title));
+      if (keys.contains(kt) || keys.contains(ks)) {
+        exact.add(c);
+      } else {
+        for (final k in keys) {
+          if (k.length >= 4 && ((kt.isNotEmpty && kt.startsWith(k)) || (ks.isNotEmpty && ks.startsWith(k)))) {
+            loose.add(c);
+            break;
+          }
+        }
+      }
+    }
+    final minK = keys.map((e) => e.length).reduce((a, b) => a < b ? a : b);
+    loose.sort((a, b) => (_normSeriesKey(_stripMeta(a.title)).length - minK).abs().compareTo((_normSeriesKey(_stripMeta(b.title)).length - minK).abs()));
+    final candidates = <Item>[...exact.take(8), ...loose.take(6)];
+    Item? found;
+    for (final c in candidates) {
+      if (!mounted) return;
+      try {
+        final eps = await widget.x.episodes(c.id).timeout(const Duration(seconds: 6));
+        if (eps.values.any((list) => list.any((e) => e.id == widget.item.id))) {
+          found = c;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (found == null && exact.length == 1) found = exact.first;
+    if (found == null) return;
+    Store.setParentSeries(widget.item, found);
+    if (!mounted) return;
+    _openResolvedSeries(found);
+  }
+
+  void _openResolvedSeries(Item parent) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final w = DetailScreen(widget.x, parent);
+    final Route<void> r = (UiX.mobile || UiX.tv)
+        ? UiX.route(w)
+        : MaterialPageRoute<void>(builder: (_) => w);
+    Navigator.pushReplacement<void, void>(context, r);
+  }
+
   bool get episode =>
       widget.item.kind == Kind.series && widget.item.added == -1;
   bool get series => widget.item.kind == Kind.series && !episode;
