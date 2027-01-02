@@ -1383,18 +1383,22 @@ class _TvHomePageState extends State<TvHomePage> {
                 TvRow('Yeni Diziler', newSeries, d.x,
                     onAll: () => _tvAll(c, d, Kind.series, 0)),
             ];
+            final nwHero = newMovies.where((m) => m.icon.isNotEmpty).take(5).toList();
+            final tpHero = top.where((m) => m.icon.isNotEmpty).take(5).toList();
+            final heroItems = nwHero.isNotEmpty
+                ? nwHero
+                : (tpHero.isNotEmpty
+                    ? tpHero
+                    : (newMovies.isNotEmpty ? newMovies : top).take(5).toList());
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (top.isNotEmpty || newMovies.isNotEmpty)
+                if (heroItems.isNotEmpty)
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
                       TvHero(
-                          (newMovies.isNotEmpty ? newMovies : top)
-                              .where((m) => m.icon.isNotEmpty)
-                              .take(5)
-                              .toList(),
+                          heroItems,
                           d.x,
                           onReload: _reload),
                       if (rows.isNotEmpty)
