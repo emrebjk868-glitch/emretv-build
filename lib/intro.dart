@@ -7,7 +7,9 @@ import 'tmdb.dart';
 /// Intro araligi (ms)
 class IntroInfo {
   final int startMs, endMs;
-  const IntroInfo(this.startMs, this.endMs);
+  final int? outroStartMs;
+  const IntroInfo(this.startMs, this.endMs, {this.outroStartMs});
+  bool get hasIntro => endMs > startMs;
 }
 
 class IntroSvc {
@@ -68,7 +70,9 @@ class IntroSvc {
       final cached = Store.prefs.getString(ck);
       if (cached != null) {
         final j = jsonDecode(cached);
-        return j == null ? null : IntroInfo(j[0] as int, j[1] as int);
+        if (j == null) return null;
+        final o = (j is List && j.length > 2 && j[2] is num) ? (j[2] as num).toInt() : null;
+        return IntroInfo(j[0] as int, j[1] as int, outroStartMs: o);
       }
       final key = await Store.tmdbKey();
       if (key == null) return null;
@@ -95,15 +99,29 @@ class IntroSvc {
         return null;
       }
       if (r.statusCode != 200) return null;
-      final seg = (jsonDecode(utf8.decode(r.bodyBytes))['segments'] ?? {})['intro'];
-      if (seg is! Map) {
+      final segs = (jsonDecode(utf8.decode(r.bodyBytes))['segments'] ?? {}) as Map;
+      final seg = segs['intro'];
+      final oseg = segs['outro'];
+      int a = 0, b = 0;
+      if (seg is Map && seg['start_ms'] is num && seg['end_ms'] is num) {
+        final sa = (seg['start_ms'] as num).toInt();
+        final sb = (seg['end_ms'] as num).toInt();
+        if (sb > sa) {
+          a = sa;
+          b = sb;
+        }
+      }
+      int? oStart;
+      if (oseg is Map && oseg['start_ms'] is num) {
+        final os = (oseg['start_ms'] as num).toInt();
+        if (os > 0) oStart = os;
+      }
+      if (b <= a && oStart == null) {
         await Store.prefs.setString(ck, 'null');
         return null;
       }
-      final a = (seg['start_ms'] as num).toInt(), b = (seg['end_ms'] as num).toInt();
-      if (b <= a) return null;
-      await Store.prefs.setString(ck, jsonEncode([a, b]));
-      return IntroInfo(a, b);
+      await Store.prefs.setString(ck, jsonEncode([a, b, oStart]));
+      return IntroInfo(a, b, outroStartMs: oStart);
     } catch (_) {
       return null;
     }

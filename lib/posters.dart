@@ -14,9 +14,12 @@ import 'tv_theme.dart';
 import 'tv_detail_nx.dart';
 
 Future<void> openItem(BuildContext c, Xtream x, Item i) {
-  final w = i.kind == Kind.live
-      ? PlayerScreen(x.url(i), i)
-      : DetailScreen(x, i);
+  final target = (i.kind == Kind.series && i.added == -1)
+      ? (Store.parentSeries(i) ?? i)
+      : i;
+  final w = target.kind == Kind.live
+      ? PlayerScreen(x.url(target), target)
+      : DetailScreen(x, target);
   final Route<void> r =
       (UiX.mobile || UiX.tv) ? UiX.route(w) : MaterialPageRoute<void>(builder: (_) => w);
   return Navigator.push<void>(c, r);
@@ -450,6 +453,7 @@ class _DetailState extends State<DetailScreen> {
     if (restart) Store.setPosition(i, 0);
     List<Item> q = const [];
     if (series) {
+      Store.setParentSeries(i, widget.item);
       try {
         q = (await seasons).values.expand((e) => e).toList();
       } catch (_) {}

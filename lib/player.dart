@@ -161,7 +161,7 @@ class _PlayerState extends State<PlayerScreen> {
   void skipIntro() {
     final d = player.state.duration;
     introDone = true;
-    var t = introInfo != null
+    var t = (introInfo != null && introInfo!.hasIntro)
         ? Duration(milliseconds: introInfo!.endMs)
         : player.state.position +
             Duration(
@@ -192,7 +192,7 @@ class _PlayerState extends State<PlayerScreen> {
       builder: (c) => ListView(shrinkWrap: true, children: [
             ListTile(
                 leading: const Icon(Icons.skip_next),
-                title: Text(introInfo != null
+                title: Text((introInfo != null && introInfo!.hasIntro)
                     ? 'İntro: otomatik (bulundu)'
                     : 'Jeneriği geç süresi: ${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn'),
                 subtitle: const Text('Dokun: süreyi ayarla'),
@@ -328,7 +328,7 @@ class _PlayerState extends State<PlayerScreen> {
       final resuming = _resumeSec > 10 && s < (_resumeSec - 5) * 1000;
       final show = !introDone &&
           !resuming &&
-          (info != null
+          ((info != null && info.hasIntro)
               ? s >= info.startMs - 3000 && s < info.endMs - 1000
               : (_resumeSec > 10 ? false : s < 90000));
       if (show != introShow && mounted) setState(() => introShow = show);
@@ -364,6 +364,8 @@ class _PlayerState extends State<PlayerScreen> {
     if (n == null || !mounted) return;
     _noNext = true;
     _gone = true;
+    final _ps = Store.parentSeries(widget.item);
+    if (_ps != null) Store.setParentSeries(n, _ps);
     Store.setPosition(widget.item, 0);
     Store.touch(n);
     _handoff = true;
@@ -1148,8 +1150,13 @@ class _PlayerState extends State<PlayerScreen> {
       var last = 0;
       sub = player.stream.position.listen((p) {
         final d = player.state.duration.inSeconds;
-        final lead = IntroSvc.nextLeadSec(widget.item, widget.seriesTitle);
-        if (d > lead + 15 && p.inSeconds >= d - lead) onDone();
+        final oMs = introInfo?.outroStartMs;
+        if (oMs != null && oMs > 30000) {
+          if (p.inMilliseconds >= oMs - 1000) onDone();
+        } else {
+          final lead = IntroSvc.nextLeadSec(widget.item, widget.seriesTitle);
+          if (d > lead + 15 && p.inSeconds >= d - lead) onDone();
+        }
         if ((p.inSeconds - last).abs() < 5) return;
         last = p.inSeconds;
         persist();
@@ -1481,7 +1488,7 @@ class _PlayerState extends State<PlayerScreen> {
                   child: lampBtn(onPressed: () {
                         skipIntro();
                         setState(() => introShow = false);
-                      }, label: Text(introInfo != null ? 'İntroyu atla (OK)' : 'Jeneriği geç (+${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn)'))),
+                      }, label: Text((introInfo != null && introInfo!.hasIntro) ? 'İntroyu atla (OK)' : 'Jeneriği geç (+${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn)'))),
             if (nextIn != null)
               Positioned(key: const ValueKey('pl_next_pill'), 
                   right: 20,

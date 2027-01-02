@@ -154,6 +154,22 @@ class Store {
   static Future<void> setPin(String p) =>
       p.isEmpty ? prefs.remove('pin') : prefs.setString('pin', p);
 
+  // Bolum -> Ana dizi eslemesi (Devam Et'ten acinca tum bolumler gelsin)
+  static void setParentSeries(Item ep, Item parent) {
+    if (ep.kind != Kind.series || parent.kind != Kind.series || parent.added == -1) return;
+    prefs.setString('pser_${ep.key}', jsonEncode(parent.toJson()));
+  }
+
+  static Item? parentSeries(Item ep) {
+    final s = prefs.getString('pser_${ep.key}');
+    if (s == null) return null;
+    try {
+      return Item.fromJson(jsonDecode(s));
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Item? lastLive() {
     final s = prefs.getString('lastlive');
     if (s == null) return null;
