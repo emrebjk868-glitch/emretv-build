@@ -26,11 +26,11 @@ class IntroSvc {
 
   static String _seriesKey(String show) => show.toLowerCase();
 
-  /// Kullanici ayari (sn): diziye ozel, yoksa genel, yoksa 85
+  /// Kullanici ayari (sn): diziye ozel, yoksa genel, yoksa 35
   static int fallbackSec(Item it, [String? series]) {
     final p = parse(it, series);
     final per = p == null ? null : Store.prefs.getInt('intro_sn_${_seriesKey(p.show)}');
-    return per ?? Store.prefs.getInt('intro_sn') ?? 85;
+    return per ?? Store.prefs.getInt('intro_sn') ?? 35;
   }
 
   static Future<void> saveSec(Item it, int sec, [String? series]) async {
@@ -39,6 +39,22 @@ class IntroSvc {
       await Store.prefs.setInt('intro_sn_${_seriesKey(p.show)}', sec);
     } else {
       await Store.prefs.setInt('intro_sn', sec);
+    }
+  }
+
+  /// Sonraki bolum butonunun bitisten kac sn once cikacagi (varsayilan 90)
+  static int nextLeadSec(Item it, [String? series]) {
+    final p = parse(it, series);
+    final per = p == null ? null : Store.prefs.getInt('next_sn_${_seriesKey(p.show)}');
+    return per ?? Store.prefs.getInt('next_sn') ?? 90;
+  }
+
+  static Future<void> saveNextLeadSec(Item it, int sec, [String? series]) async {
+    final p = parse(it, series);
+    if (p != null) {
+      await Store.prefs.setInt('next_sn_${_seriesKey(p.show)}', sec);
+    } else {
+      await Store.prefs.setInt('next_sn', sec);
     }
   }
 

@@ -170,6 +170,23 @@ class _PlayerState extends State<PlayerScreen> {
     player.seek(t);
   }
 
+  void nextLeadMenu() => showModalBottomSheet(
+      context: context,
+      builder: (c) => ListView(shrinkWrap: true, children: [
+            const ListTile(title: Text('Sonraki bölüm ne kadar erken çıksın?')),
+            for (final v in [45, 60, 75, 90, 120, 150, 180])
+              ListTile(
+                  title: Text('Bitişten $v sn önce'),
+                  trailing: v == IntroSvc.nextLeadSec(widget.item, widget.seriesTitle)
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () {
+                    IntroSvc.saveNextLeadSec(widget.item, v, widget.seriesTitle);
+                    Navigator.pop(c);
+                    if (mounted) setState(() {});
+                  }),
+          ]));
+
   void speedMenu() => showModalBottomSheet(
       context: context,
       builder: (c) => ListView(shrinkWrap: true, children: [
@@ -183,6 +200,15 @@ class _PlayerState extends State<PlayerScreen> {
                   Navigator.pop(context);
                   introMenu();
                 }),
+            if (!live)
+              ListTile(
+                  leading: const Icon(Icons.skip_next_rounded),
+                  title: Text('Sonraki bölüm süresi: ${IntroSvc.nextLeadSec(widget.item, widget.seriesTitle)} sn önce'),
+                  subtitle: const Text('Dokun: diziye özel ayarla'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    nextLeadMenu();
+                  }),
             const ListTile(title: Text('Oynatma hızı')),
             for (final v in [0.75, 1.0, 1.25, 1.5, 2.0])
               ListTile(
@@ -304,7 +330,7 @@ class _PlayerState extends State<PlayerScreen> {
           !resuming &&
           (info != null
               ? s >= info.startMs - 3000 && s < info.endMs - 1000
-              : (_resumeSec > 10 ? false : s < 180000));
+              : (_resumeSec > 10 ? false : s < 90000));
       if (show != introShow && mounted) setState(() => introShow = show);
     });
   }
@@ -1122,7 +1148,8 @@ class _PlayerState extends State<PlayerScreen> {
       var last = 0;
       sub = player.stream.position.listen((p) {
         final d = player.state.duration.inSeconds;
-        if (d > 60 && p.inSeconds >= d - 60) onDone();
+        final lead = IntroSvc.nextLeadSec(widget.item, widget.seriesTitle);
+        if (d > lead + 15 && p.inSeconds >= d - lead) onDone();
         if ((p.inSeconds - last).abs() < 5) return;
         last = p.inSeconds;
         persist();
@@ -1454,7 +1481,7 @@ class _PlayerState extends State<PlayerScreen> {
                   child: lampBtn(onPressed: () {
                         skipIntro();
                         setState(() => introShow = false);
-                      }, label: Text(introInfo != null ? 'İntroyu atla (OK)' : 'Jeneriği geç (OK)'))),
+                      }, label: Text(introInfo != null ? 'İntroyu atla (OK)' : 'Jeneriği geç (+${IntroSvc.fallbackSec(widget.item, widget.seriesTitle)} sn)'))),
             if (nextIn != null)
               Positioned(key: const ValueKey('pl_next_pill'), 
                   right: 20,
